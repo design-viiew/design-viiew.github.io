@@ -19,10 +19,13 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
 <link rel="canonical" href="https://design-viiew.github.io/">
+<link rel="ai-catalog" href="/.well-known/ai-catalog.json" type="application/ai-catalog+json">
+<link rel="api-catalog" href="/.well-known/api-catalog" type="application/linkset+json">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"ProfessionalService","name":"Design View","url":"https://design-viiew.github.io/","description":"Walkable browser-based 3D architectural tours for apartments, villas and towers.","sameAs":["https://www.instagram.com/design.viiew/","https://www.tiktok.com/@design.viiew"]}</script>
 <script defer src="js/store.js"></script>
 <script defer src="js/premium.js"></script>
+<script defer src="js/webmcp.js"></script>
 <script type="importmap">
   {
     "imports": {
@@ -360,16 +363,16 @@ SHOT 4 (14.9–22.5s) · CONCRETE TO HOME: Expanding depth-aware finishing wave 
       <div class="estimate">
         <div>
           <h3>Scope &amp; optional extras</h3>
-          <div class="dv-scope-box">
+          <form class="dv-scope-box" toolname="configure_tour_scope" tooldescription="Configure approximate floor area and connected space count for a Design View custom 3D tour brief" onsubmit="return false">
             <div class="dv-scope-field">
               <span><span>Approx. floor area</span><b id="scope-area-val">180 m²</b></span>
-              <input id="scope-area" type="range" min="60" max="1500" step="20" value="180" aria-label="Approximate floor area in square meters">
+              <input id="scope-area" name="area_m2" type="range" min="60" max="1500" step="20" value="180" aria-label="Approximate floor area in square meters" toolparamdescription="Approximate floor area in square meters between 60 and 1500">
             </div>
             <div class="dv-scope-field">
               <span><span>Key connected spaces</span><b id="scope-rooms-val">5</b></span>
-              <input id="scope-rooms" type="range" min="1" max="14" step="1" value="5" aria-label="Number of key spaces">
+              <input id="scope-rooms" name="spaces" type="range" min="1" max="14" step="1" value="5" aria-label="Number of key spaces" toolparamdescription="Number of key connected spaces to model between 1 and 14">
             </div>
-          </div>
+          </form>
           <div id="extras"></div>
         </div>
         <aside>

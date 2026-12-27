@@ -1,0 +1,71 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Design View Public Catalog API",
+    "version": "1.0.0",
+    "summary": "Read-only machine-readable catalog for Design View 3D architectural tours and pricing packages.",
+    "description": "Provides structured JSON metadata for Design View's flagship Burj Al Waha 3D architectural tour, deep-link room URLs, and starting USD pricing packages.",
+    "contact": {
+      "name": "Design View Studio",
+      "url": "https://design-viiew.github.io/"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://design-viiew.github.io",
+      "description": "GitHub Pages production origin"
+    }
+  ],
+  "paths": {
+    "/api/catalog.json": {
+      "get": {
+        "operationId": "getStudioCatalog",
+        "summary": "Get Design View studio catalog, Burj Al Waha rooms, and USD pricing packages",
+        "responses": {
+          "200": {
+            "description": "Studio catalog JSON document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["studio", "flagshipProject", "pricing"],
+                  "properties": {
+                    "studio": { "type": "object" },
+                    "flagshipProject": { "type": "object" },
+                    "pricing": { "type": "object" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/status.json": {
+      "get": {
+        "operationId": "getServiceStatus",
+        "summary": "Get Design View static service health metadata",
+        "responses": {
+          "200": {
+            "description": "Service operational metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["service", "status", "version"],
+                  "properties": {
+                    "service": { "type": "string" },
+                    "status": { "type": "string" },
+                    "version": { "type": "string" },
+                    "siteUrl": { "type": "string", "format": "uri" },
+                    "tourUrl": { "type": "string", "format": "uri" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

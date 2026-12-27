@@ -1,16 +1,16 @@
-﻿/* Design View service worker: offline shell + cached assets */
-const V = 'dv-v18';
+/* Design View service worker: offline shell + cached assets */
+const V = 'dv-v19';
 const SHELL = [
   './', 'index.html', 'projects.html', 'tour.html',
   'css/store.css', 'css/building.css', 'css/premium.css', 'css/styles.css', 'css/tour-plus.css',
-  'js/store.js', 'js/premium.js', 'assets/burj-al-waha-720x960.webp',
+  'js/store.js', 'js/premium.js', 'js/webmcp.js', 'assets/burj-al-waha-720x960.webp',
   'assets/dubai-hills-dusk-pano.webp', 'assets/corona-travertine.webp', 'assets/corona-oak-plank.webp'
 ];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('dv-v') && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
-  if (r.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/') || r.headers.has('range')) return;
+  if (r.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/') || u.pathname.startsWith('/.well-known/') || r.headers.has('range')) return;
   if (r.mode === 'navigate') {
     e.respondWith(fetch(r).then(res => {
       if (res.ok) {

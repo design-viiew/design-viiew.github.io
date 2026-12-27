@@ -1,0 +1,113 @@
+{
+  "studio": {
+    "name": "Design View",
+    "tagline": "Walk through the unbuilt.",
+    "description": "Photoreal, browser-based walkable 3D architectural tours for apartments, villas and towers.",
+    "website": "https://design-viiew.github.io/",
+    "tourUrl": "https://design-viiew.github.io/tour.html#/room=reception",
+    "projectsUrl": "https://design-viiew.github.io/projects.html",
+    "social": {
+      "instagram": "https://www.instagram.com/design.viiew/",
+      "tiktok": "https://www.tiktok.com/@design.viiew"
+    }
+  },
+  "flagshipProject": {
+    "name": "Burj Al Waha",
+    "location": "Dubai Hills",
+    "floors": 40,
+    "atmospheres": ["day", "dusk", "night", "storm"],
+    "cameraPresets": ["hero", "podium", "crown", "cityview"],
+    "exteriorUrl": "https://design-viiew.github.io/tour.html#/room=exterior",
+    "floorUrlTemplate": "https://design-viiew.github.io/tour.html#/fl={floor}",
+    "rooms": [
+      {
+        "id": "reception",
+        "name": "Living Room",
+        "category": "interior",
+        "description": "Double-height living room with sculpted olive tree under a circular skylight, bouclé sofa, interactive TV and fireplace.",
+        "url": "https://design-viiew.github.io/tour.html#/room=reception"
+      },
+      {
+        "id": "terrace",
+        "name": "Sky Terrace",
+        "category": "exterior",
+        "description": "Outdoor loggia with sliding glass doors, fire bowl and panoramic twilight views over Dubai Hills.",
+        "url": "https://design-viiew.github.io/tour.html#/room=terrace"
+      },
+      {
+        "id": "kitchen",
+        "name": "Oak Kitchen",
+        "category": "interior",
+        "description": "Interactive culinary suite with French-door fridge, double ovens, cooktop, fluted-oak cabinets and brass faucet.",
+        "url": "https://design-viiew.github.io/tour.html#/room=kitchen"
+      },
+      {
+        "id": "spa",
+        "name": "Private Spa",
+        "category": "interior",
+        "description": "Wellness bathroom in honed Roman travertine with planar mirror reflection, dual faucets and rain shower.",
+        "url": "https://design-viiew.github.io/tour.html#/room=spa"
+      },
+      {
+        "id": "cinema",
+        "name": "Home Cinema",
+        "category": "interior",
+        "description": "Private 4K screening lounge with automated lighting dimming and night skyline views.",
+        "url": "https://design-viiew.github.io/tour.html#/room=cinema"
+      }
+    ]
+  },
+  "pricing": {
+    "currency": "USD",
+    "note": "Starting estimates only. Final fee and schedule follow floor-plan review; area and room count are recorded in the brief without changing the starting estimate.",
+    "plans": [
+      {
+        "index": 0,
+        "id": "apartment",
+        "name": "Apartment",
+        "startingPriceUsd": 800,
+        "approxDays": 5,
+        "description": "One residence with connected rooms and free movement."
+      },
+      {
+        "index": 1,
+        "id": "villa",
+        "name": "Villa or duplex",
+        "startingPriceUsd": 1400,
+        "approxDays": 8,
+        "description": "Multiple levels, interior spaces and outdoor areas."
+      },
+      {
+        "index": 2,
+        "id": "tower",
+        "name": "City & tower",
+        "startingPriceUsd": 2200,
+        "approxDays": 12,
+        "description": "Explore the building and its surroundings, then enter a show unit."
+      }
+    ],
+    "extras": [
+      {
+        "index": 0,
+        "id": "daylight",
+        "name": "Daylight and sunset control",
+        "priceUsd": 150,
+        "extraDays": 1
+      },
+      {
+        "index": 1,
+        "id": "appliances",
+        "name": "Interactive appliances, taps and cabinets",
+        "priceUsd": 180,
+        "extraDays": 2
+      },
+      {
+        "index": 2,
+        "id": "materials",
+        "name": "Material and drawing views",
+        "priceUsd": 120,
+        "extraDays": 1
+      }
+    ]
+  }
+}

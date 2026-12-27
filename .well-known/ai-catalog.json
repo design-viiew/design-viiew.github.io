@@ -1,0 +1,50 @@
+{
+  "specVersion": "0.9",
+  "host": {
+    "displayName": "Design View",
+    "identifier": "did:web:design-viiew.github.io"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:design-viiew.github.io:agent-skills:skills",
+      "displayName": "Design View Agent Skills",
+      "type": "application/json",
+      "url": "https://design-viiew.github.io/.well-known/agent-skills/index.json",
+      "representativeQueries": [
+        "how to navigate Burj Al Waha 3D rooms",
+        "calculate a Design View 3D architectural tour quote",
+        "list Design View agent skills"
+      ]
+    },
+    {
+      "identifier": "urn:air:design-viiew.github.io:api-catalog:catalog",
+      "displayName": "Design View API Catalog",
+      "type": "application/linkset+json",
+      "url": "https://design-viiew.github.io/.well-known/api-catalog",
+      "representativeQueries": [
+        "discover Design View public API endpoints",
+        "find Design View OpenAPI specification and status"
+      ]
+    },
+    {
+      "identifier": "urn:air:design-viiew.github.io:studio-api:openapi",
+      "displayName": "Design View Public Catalog OpenAPI",
+      "type": "application/vnd.oai.openapi+json",
+      "url": "https://design-viiew.github.io/docs/openapi.json",
+      "representativeQueries": [
+        "get Design View OpenAPI schema",
+        "fetch Burj Al Waha rooms and USD pricing packages as JSON"
+      ]
+    },
+    {
+      "identifier": "urn:air:design-viiew.github.io:studio-catalog:json",
+      "displayName": "Design View Studio Catalog Data",
+      "type": "application/json",
+      "url": "https://design-viiew.github.io/api/catalog.json",
+      "representativeQueries": [
+        "list the five rooms in Burj Al Waha show apartment",
+        "how much does an apartment or villa 3D tour cost"
+      ]
+    }
+  ]
+}

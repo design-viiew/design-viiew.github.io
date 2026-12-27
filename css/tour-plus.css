@@ -1,0 +1,430 @@
+/* Design View — Tour Plus: Collapsible Configurator Drawer, 3D Laser Measure, Voice Guide */
+#dvp-dock {
+  position: fixed;
+  right: 24px;
+  top: 104px;
+  z-index: 45;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  font: 600 11px/1 "Plus Jakarta Sans", system-ui, sans-serif;
+}
+#dvp-dock button {
+  color: #f4ece0;
+  background: rgba(16, 14, 12, 0.78);
+  border: 1px solid rgba(235, 199, 153, 0.28);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-radius: 100px;
+  padding: 9px 13px;
+  cursor: pointer;
+  transition: transform 0.2s ease, background 0.2s, color 0.2s, border-color 0.2s;
+}
+#dvp-dock button.active {
+  background: linear-gradient(135deg, #68a0ff, #2558e8);
+  color: #ffffff;
+  border-color: rgba(154, 197, 255, 0.8);
+  box-shadow: 0 6px 20px rgba(61, 116, 255, 0.38);
+}
+#dvp-dock button:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(135deg, #68a0ff, #2558e8);
+  color: #ffffff;
+  border-color: rgba(154, 197, 255, 0.85);
+}
+
+/* Live Finish & Pricing Configurator Drawer — Closed until clicked, Dark Custom Scrollbar + Sticky Footer */
+#dvp-drawer {
+  position: fixed;
+  top: 146px;
+  right: 24px;
+  width: min(326px, calc(100vw - 36px));
+  max-height: calc(100svh - 210px);
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 18px;
+  background: rgba(15, 13, 12, 0.92);
+  border: 1px solid rgba(235, 199, 153, 0.28);
+  color: #f3ece1;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 32px 70px rgba(0, 0, 0, 0.68);
+  font: 12.5px/1.45 "Plus Jakarta Sans", system-ui, sans-serif;
+  transform: translateY(10px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.26s ease, transform 0.26s ease;
+}
+#dvp-drawer.open { opacity: 1; transform: none; pointer-events: auto; }
+
+#dvp-drawer header {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px 11px;
+  border-bottom: 1px solid rgba(235, 199, 153, 0.16);
+}
+#dvp-drawer h4 {
+  margin: 0;
+  font: 400 22px/1.1 "Cormorant Garamond", Georgia, serif;
+  color: #f5dfb8;
+}
+#dvp-drawer .x {
+  background: none;
+  border: 0;
+  color: #f3ece1;
+  font-size: 22px;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.dvp-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 14px 18px 8px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(232, 190, 144, 0.36) rgba(255, 255, 255, 0.04);
+}
+.dvp-body::-webkit-scrollbar { width: 6px; }
+.dvp-body::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.04); border-radius: 6px; }
+.dvp-body::-webkit-scrollbar-thumb { background: rgba(232, 190, 144, 0.36); border-radius: 6px; }
+.dvp-body::-webkit-scrollbar-thumb:hover { background: rgba(232, 190, 144, 0.62); }
+
+.dvp-sec { margin-bottom: 13px; }
+.dvp-lbl {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #e8be90;
+  margin-bottom: 7px;
+  font-weight: 600;
+}
+.dvp-lbl-row { display: flex; justify-content: space-between; align-items: center; }
+.dvp-lbl-row b { color: #f5dfb8; font-family: "JetBrains Mono", monospace; }
+
+.dvp-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+}
+.dvp-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #68a0ff;
+  border: 2px solid #ffffff;
+}
+.dvp-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #68a0ff;
+  border: 2px solid #ffffff;
+}
+
+.dvp-swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.dvp-swatches-4 { grid-template-columns: repeat(4, 1fr); }
+.dvp-tiers { margin-bottom: 8px; }
+.dvp-sw {
+  padding: 8px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e6ddd0;
+  font-size: 11px;
+  transition: 0.2s;
+}
+.dvp-sw i {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  margin: 0 auto 5px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+.dvp-sw[aria-pressed="true"], .dvp-sw:hover {
+  border-color: #68a0ff;
+  background: rgba(61, 116, 255, 0.18);
+  color: #ffffff;
+}
+
+.dvp-checks { display: grid; gap: 6px; }
+.dvp-checks label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+  font-size: 12px;
+}
+.dvp-checks input { accent-color: #68a0ff; }
+.dvp-checks b { margin-left: auto; color: #e8be90; font-weight: 500; }
+
+/* Sticky Footer inside Drawer so Total + CTA NEVER scroll out of sight! */
+.dvp-footer {
+  flex: none;
+  padding: 10px 18px 15px;
+  background: rgba(15, 13, 12, 0.96);
+  border-top: 1px solid rgba(235, 199, 153, 0.16);
+}
+.dvp-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(232, 190, 144, 0.10);
+  border: 1px solid rgba(232, 190, 144, 0.28);
+  margin-bottom: 10px;
+}
+.dvp-total small { display: block; opacity: 0.72; font-size: 11px; }
+#dvp-days { font-size: 11px; color: #e8be90; }
+.dvp-total strong { font: 400 26px/1 "Cormorant Garamond", Georgia, serif; color: #f5dfb8; }
+
+.dvp-cta {
+  display: block;
+  width: 100%;
+  text-align: center;
+  padding: 11px;
+  border-radius: 100px;
+  background: linear-gradient(135deg, #68a0ff, #2558e8);
+  color: #ffffff;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgba(61, 116, 255, 0.36);
+}
+.dvp-cta:hover { background: #3d74ff; }
+
+/* 3D Measurement Readout Banner */
+#dvp-measure-bar {
+  position: fixed;
+  top: 116px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 48;
+  padding: 9px 18px;
+  border-radius: 100px;
+  background: rgba(16, 14, 12, 0.90);
+  border: 1px solid #e8be90;
+  color: #f5dfb8;
+  font: 500 12px/1 "JetBrains Mono", monospace;
+  display: none;
+  align-items: center;
+  gap: 12px;
+  backdrop-filter: blur(12px);
+}
+#dvp-measure-bar.show { display: flex; }
+#dvp-measure-bar button {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border: 0;
+  border-radius: 100px;
+  padding: 4px 10px;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+/* Shortcuts Dialog */
+#dvp-helpbox {
+  border: 1px solid rgba(235, 199, 153, 0.28);
+  border-radius: 18px;
+  background: #17130f;
+  color: #f4ece0;
+  padding: 26px 30px;
+  max-width: 440px;
+  margin: auto;
+  font: 14.5px/1.65 "Plus Jakarta Sans", system-ui, sans-serif;
+}
+#dvp-helpbox::backdrop { background: rgba(0, 0, 0, 0.68); backdrop-filter: blur(5px); }
+#dvp-helpbox h3 { margin: 0 0 12px; font: 400 28px "Cormorant Garamond", Georgia, serif; color: #f5dfb8; }
+#dvp-helpbox ul { margin: 0; padding-left: 18px; }
+#dvp-helpbox kbd { background: rgba(255, 255, 255, 0.14); border-radius: 5px; padding: 2px 7px; font: 11.5px "JetBrains Mono", monospace; }
+#dvp-helpbox .x { position: absolute; top: 10px; right: 14px; color: #fff; background: none; border: 0; font-size: 24px; cursor: pointer; }
+
+@media (max-width: 900px) {
+  #dvp-dock {
+    top: auto;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    left: 10px;
+    right: 10px;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 6px;
+    z-index: 45;
+  }
+  #dvp-dock::-webkit-scrollbar { display: none; }
+  #dvp-dock button {
+    flex-shrink: 0;
+    padding: 9px 12px;
+    min-height: 38px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  #dvp-drawer {
+    top: auto;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    left: 10px;
+    right: 10px;
+    width: auto;
+    max-height: 76dvh;
+    border-radius: 22px;
+    z-index: 10010;
+    transform: translateY(20px);
+  }
+  #dvp-drawer.open { transform: none; }
+  #dvp-measure-bar {
+    top: calc(94px + env(safe-area-inset-top));
+    max-width: calc(100vw - 20px);
+    padding: 7px 12px;
+    font-size: 11px;
+    border-radius: 14px;
+  }
+  #dvp-helpbox {
+    width: calc(100vw - 24px);
+    padding: 20px 18px;
+    font-size: 13.5px;
+  }
+}
+
+/* Keep toast cleanly below header/dock bars so it never covers mode pills */
+#toast { top: 152px !important; }
+/* ==== PRO SUITE: Arc Labels, Solar Popover, Stacking Plan, Laser, PDF Dossier ==== */
+#dvp-arc-layer { position: fixed; inset: 0; pointer-events: none; z-index: 25; }
+.dvp-arc-tag {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 5px 11px;
+  border-radius: 100px;
+  background: rgba(10, 12, 20, 0.86);
+  border: 1px solid rgba(104, 160, 255, 0.65);
+  color: #f4ece0;
+  font: 600 10.5px/1 "JetBrains Mono", monospace;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+#dvp-laser {
+  position: fixed;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: #ff3b5c;
+  box-shadow: 0 0 18px #ff3b5c, 0 0 4px #fff;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+#dvp-laser.on { opacity: 1; }
+
+.dvp-pop, .dvp-sidepanel {
+  position: fixed;
+  top: 146px;
+  right: 24px;
+  width: min(326px, calc(100vw - 24px));
+  z-index: 56;
+  border-radius: 18px;
+  background: rgba(15, 13, 12, 0.94);
+  border: 1px solid rgba(235, 199, 153, 0.28);
+  color: #f3ece1;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.68);
+  font: 12.5px/1.45 "Plus Jakarta Sans", system-ui, sans-serif;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(10px);
+  transition: opacity 0.24s ease, transform 0.24s ease;
+}
+.dvp-pop { padding: 14px 18px 16px; }
+.dvp-pop.open, .dvp-sidepanel.open { opacity: 1; pointer-events: auto; transform: none; }
+.dvp-pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-weight: 600; color: #f5dfb8; }
+.dvp-pop-head .x, .dvp-sidepanel .x { background: none; border: 0; color: #f3ece1; font-size: 22px; cursor: pointer; padding: 0 4px; }
+.dvp-sol-meta { margin-top: 10px; font: 500 11px "JetBrains Mono", monospace; color: #9fc2ff; text-align: center; }
+
+.dvp-sidepanel { max-height: calc(100svh - 210px); display: flex; flex-direction: column; overflow: hidden; }
+.dvp-sidepanel header { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 13px 18px 10px; border-bottom: 1px solid rgba(235, 199, 153, 0.16); }
+.dvp-sidepanel h4 { margin: 0; font: 400 22px/1.1 "Cormorant Garamond", Georgia, serif; color: #f5dfb8; }
+
+.dvp-chips { display: flex; gap: 5px; margin-bottom: 10px; flex-wrap: wrap; }
+.dvp-chips button { flex: 1; min-width: 60px; padding: 6px 8px; border-radius: 99px; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.04); color: #ddd2c3; font-size: 10.5px; cursor: pointer; }
+.dvp-chips button.on { background: #2558e8; border-color: #68a0ff; color: #fff; font-weight: 600; }
+
+.dvp-stack-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-bottom: 11px; }
+.dvp-fl-cell { border: 0; border-radius: 5px; padding: 5px 0; font: 600 10px "JetBrains Mono", monospace; color: #090c12; cursor: pointer; transition: transform 0.12s, opacity 0.2s; }
+.dvp-fl-cell.st-available { background: #4ade80; }
+.dvp-fl-cell.st-reserved { background: #fbbf24; }
+.dvp-fl-cell.st-penthouse { background: #68a0ff; color: #fff; }
+.dvp-fl-cell.st-sold { background: #64748b; color: #e2e8f0; }
+.dvp-fl-cell.is-dim { opacity: 0.2; }
+.dvp-fl-cell.is-sel { outline: 2px solid #ffffff; transform: scale(1.1); z-index: 2; }
+
+.dvp-unit-card { padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,0.05); border: 1px solid rgba(235,199,153,0.2); margin-bottom: 11px; }
+.dvp-uc-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.dvp-uc-meta { font-size: 11px; color: rgba(245,241,234,0.78); }
+.dvp-uc-price { margin-top: 6px; font: 500 20px "Cormorant Garamond", Georgia, serif; color: #f5dfb8; }
+.dvp-uc-price small { font: 400 11px "JetBrains Mono", monospace; color: #9fc2ff; }
+.dvp-badge { font: 700 9px "JetBrains Mono", monospace; padding: 3px 7px; border-radius: 99px; color: #090c12; }
+.dvp-badge.st-available { background: #4ade80; }
+.dvp-badge.st-reserved { background: #fbbf24; }
+.dvp-badge.st-penthouse { background: #68a0ff; color: #fff; }
+.dvp-badge.st-sold { background: #64748b; color: #fff; }
+
+.dvp-mort { padding: 10px 12px; border-radius: 12px; background: rgba(61,116,255,0.08); border: 1px solid rgba(104,160,255,0.25); }
+.dvp-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dvp-mort-out { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; }
+.dvp-mort-out strong { font: 600 16px "JetBrains Mono", monospace; color: #f5dfb8; }
+.dvp-mort-sub { font: 400 10.5px "JetBrains Mono", monospace; color: rgba(245,241,234,0.68); text-align: right; }
+.dvp-cta-alt { background: rgba(255,255,255,0.12) !important; box-shadow: none !important; border: 1px solid rgba(235,199,153,0.34); cursor: pointer; }
+
+/* Printable Luxury A4 PDF Dossier Modal */
+#dvp-dossier-sheet {
+  position: fixed; inset: 0; z-index: 10050;
+  background: rgba(6, 8, 12, 0.82); backdrop-filter: blur(10px);
+  display: none; align-items: center; justify-content: center; padding: 16px;
+}
+#dvp-dossier-sheet.open { display: flex; }
+.dos-card {
+  width: min(680px, 100%); max-height: 92svh; overflow-y: auto;
+  background: #14110e; color: #f4ece0; border: 1px solid rgba(235,199,153,0.32);
+  border-radius: 20px; padding: 24px;
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+}
+.dos-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
+.dos-top small { font: 600 10px "JetBrains Mono", monospace; letter-spacing: 0.16em; color: #e8be90; }
+.dos-top h2 { margin: 4px 0 0; font: 400 32px/1.05 "Cormorant Garamond", Georgia, serif; color: #f5dfb8; }
+.dos-top .x { background: none; border: 0; color: #fff; font-size: 26px; cursor: pointer; }
+#dos-img { width: 100%; border-radius: 12px; max-height: 320px; object-fit: cover; margin-bottom: 16px; background: #0c0a08; }
+.dos-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+.dos-grid > div { padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(235,199,153,0.16); }
+.dos-grid small { display: block; font-size: 10px; color: #e8be90; text-transform: uppercase; letter-spacing: 0.08em; }
+.dos-grid strong { font-size: 13px; color: #fff; }
+
+@media (max-width: 900px) {
+  .dvp-pop, .dvp-sidepanel { top: auto; bottom: calc(60px + env(safe-area-inset-bottom)); left: 10px; right: 10px; width: auto; max-height: 70dvh; }
+  .dos-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media print {
+  body > *:not(#dvp-dossier-sheet) { display: none !important; }
+  #dvp-dossier-sheet { display: block !important; position: static; background: #fff; padding: 0; }
+  .dos-card { background: #fff; color: #111; border: 0; max-height: none; }
+  .dos-top h2, .dos-grid strong { color: #111; }
+  .dos-grid > div { background: #f7f4ef; border-color: #ddd; }
+  .no-print, #dos-close { display: none !important; }
+}

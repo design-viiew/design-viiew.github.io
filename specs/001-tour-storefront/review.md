@@ -1,0 +1,4 @@
+# Browser review
+Chrome 1152 × 720 and emulated touch 390 × 844. Opening shot, zoom both ways, wheel descent, first floor, return to 40, living-room transition and quote layout reviewed. Raycast pointer events produced 40 distinct floor links with reduced motion. Replaying each fragment in the running interior matched all 40 HUD badges. Full navigation also checked with motion on desktop (22) and touch (21).
+Fixed fractional scroll rounding, cumulative drag threshold, panorama seams, overlapping controls and premature texture upload. The furnished model is shared. Horizon elevation is simulated. GPU shader compiler warnings on FXAA remain. No physical phone benchmark or offline-render comparison.
+Published independently on Sites. Public access confirmed and WebGL canvas mounted in the browser. The previous Worker is inactive.

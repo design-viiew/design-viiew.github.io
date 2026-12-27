@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://design-viiew.github.io/sitemap.xml

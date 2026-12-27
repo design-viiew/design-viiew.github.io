@@ -46,7 +46,7 @@ html, body {
 .ic-gold { color: #f1d6ac; }
 
 /* Preloader Curtain */
-#loading-back {
+#loading-back, #recover-tour {
   position: fixed;
   bottom: 14px;
   left: 14px;
@@ -58,7 +58,7 @@ html, body {
   text-decoration: none;
   font-size: 13px;
 }
-#preloader.done ~ #loading-back { display: none; }
+#preloader { text-align: center; padding: 24px; }
 
 #preloader {
   position: fixed;

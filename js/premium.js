@@ -146,7 +146,8 @@
   addEventListener('scroll', revealNear, { passive: true });
   addEventListener('hashchange', () => setTimeout(revealNear, 60));
   addEventListener('resize', revealNear, { passive: true });
-  new MutationObserver(scan).observe(d.body, { childList: true, subtree: true });
+  // All reveal targets are present after store.js has built the cards.
+  // Avoid rescanning the page for every counter tick and floor change.
 
   // ---- 7. Precision Animated Counters & Scroll-Linked Manifesto Fill
   const manifesto = d.querySelector('#why .wrap > p');
@@ -173,7 +174,7 @@
       for (let i = 0; i < n; i++) {
         const a = i / n - 0.12, b = i / n + 0.08;
         const k = Math.min(1, Math.max(0, (p - a) / (b - a)));
-        spans[i].style.opacity = (0.34 + 0.66 * k).toFixed(3);
+        spans[i].style.opacity = (0.78 + 0.22 * k).toFixed(3);
       }
     };
     addEventListener('scroll', () => { if (!mTick) { mTick = true; requestAnimationFrame(updateManifesto); } }, { passive: true });
@@ -218,31 +219,15 @@
     const nameIn = box.querySelector('[name=name]');
     const contactIn = box.querySelector('[name=contact]');
 
-    const compose = (baseText) => {
-      const base = (baseText || ta.dataset.base || ta.value).trim();
-      const name = nameIn.value.trim();
-      const contact = contactIn.value.trim();
-      const extra = [];
-      if (name) extra.push('Name: ' + name);
-      if (contact) extra.push('Contact: ' + contact);
-      return extra.length ? base + '\n' + extra.join(' · ') : base;
+    try { localStorage.removeItem('dv-lead-draft'); } catch {}
+    window.DV_COMPOSE_BRIEF = message => {
+      const details = [['Name', nameIn], ['Contact', contactIn]]
+        .filter(([, field]) => field.value.trim())
+        .map(([label, field]) => label + ': ' + field.value.trim())
+        .filter(line => !message.split('\n').includes(line));
+      return [message.trim(), ...details].join('\n');
     };
-    window.DV_COMPOSE_BRIEF = compose;
-
-    try {
-      const saved = JSON.parse(localStorage.getItem('dv-lead-draft') || '{}');
-      if (saved.name) nameIn.value = saved.name;
-      if (saved.contact) contactIn.value = saved.contact;
-    } catch {}
-
     box.addEventListener('input', () => {
-      try {
-        localStorage.setItem('dv-lead-draft', JSON.stringify({
-          name: nameIn.value,
-          contact: contactIn.value
-        }));
-      } catch {}
-      if (ta.dataset.base) ta.value = compose(ta.dataset.base);
       const copyBtn = d.getElementById('copy');
       if (copyBtn) copyBtn.textContent = 'Copy request';
     });

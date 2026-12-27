@@ -313,7 +313,7 @@ try {
 
   let inView = true;
   const syncPlayback = () => {
-    visible = inView && !document.hidden;
+    visible = inView && !stage.hidden && !document.hidden;
     cancelAnimationFrame(frame);
     if (visible) {
       last = performance.now();

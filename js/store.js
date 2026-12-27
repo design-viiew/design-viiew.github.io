@@ -20,7 +20,7 @@ if ($('#menu')) {
   $('#menu').onclick = () => menu(!$('#nav').classList.contains('open'));
 }
 document.addEventListener('click', e => { if (!e.target.closest('#menu')) menu(false); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') menu(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#nav.open')) { menu(false); $('#menu').focus(); } });
 
 const rooms = [
   ['reception', 'Living Room'],
@@ -34,7 +34,7 @@ const thumbs = rooms.map(([id, name], i) => {
   const b = document.createElement('button');
   b.title = name;
   b.setAttribute('aria-label', name);
-  b.innerHTML = '<img alt="' + name + '" src="assets/' + id + '.jpg">';
+  b.innerHTML = '<img alt="' + name + '" src="assets/' + id + '.webp">';
   b.onclick = () => showRoom(i);
   $('#thumbs').append(b);
   return b;
@@ -44,8 +44,8 @@ function showRoom(index) {
   current = (index + rooms.length) % rooms.length;
   const [id, name] = rooms[current];
   const scene = $('#scene');
-  if (!scene.src.endsWith('/' + id + '.jpg')) {
-    scene.src = 'assets/' + id + '.jpg';
+  if (!scene.src.endsWith('/' + id + '.webp')) {
+    scene.src = 'assets/' + id + '.webp';
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       scene.animate([{ opacity: 0.55, transform: 'scale(1.04)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 650, easing: 'ease-out' });
     }
@@ -115,7 +115,7 @@ const options = extras.map(([name, fee, days], i) => {
 const cards = plans.map(([name, price, days, img, desc], i) => {
   const b = document.createElement('button');
   b.className = 'plan';
-  b.innerHTML = '<img loading="lazy" src="assets/' + img + '.jpg" alt=""><span class="info"><strong>' + name + '</strong><small>' + desc + '</small><span class="amount">From <bdi>' + usd(price) + '</bdi></span>' + daysText(days) + '</span>';
+  b.innerHTML = '<img loading="lazy" src="assets/' + img + '.webp" alt=""><span class="info"><strong>' + name + '</strong><small>' + desc + '</small><span class="amount">From <bdi>' + usd(price) + '</bdi></span>' + daysText(days) + '</span>';
   b.onclick = () => { selected = i; quote(); };
   $('#plans').append(b);
   return b;
@@ -123,6 +123,10 @@ const cards = plans.map(([name, price, days, img, desc], i) => {
 
 const areaInput = $('#scope-area');
 const roomsInput = $('#scope-rooms');
+for (const field of [areaInput, roomsInput]) {
+  const value = url.searchParams.get(field.id);
+  if (value && /^\d+$/.test(value)) field.value = value;
+}
 if (areaInput) areaInput.oninput = quote;
 if (roomsInput) roomsInput.oninput = quote;
 
@@ -147,24 +151,36 @@ function quote() {
 }
 quote();
 
-let baseRequestText = '';
 $('#request').onclick = () => {
-  baseRequestText = quote();
   const ta = $('#brief textarea');
-  ta.dataset.base = baseRequestText;
-  ta.value = window.DV_COMPOSE_BRIEF ? window.DV_COMPOSE_BRIEF(baseRequestText) : baseRequestText;
+  const base = quote();
+  if (ta.dataset.base !== base) {
+    ta.value = base;
+    ta.dataset.base = base;
+  }
   $('#copy').textContent = 'Copy request';
   $('#brief').showModal();
 };
 if ($('#export-pdf')) {
   $('#export-pdf').onclick = () => window.print();
+  const summary = document.createElement('pre');
+  summary.id = 'print-estimate';
+  document.body.append(summary);
+  window.addEventListener('beforeprint', () => {
+    summary.textContent = 'Design View · Starting estimate\n\n' + quote().split('\n').slice(1,-1).join('\n') +
+      '\n\nFinal fee and timing follow plan review.\ninstagram.com/design.viiew';
+  });
 }
 $('#copy').onclick = async () => {
   try {
-    await navigator.clipboard.writeText($('#brief textarea').value);
+    const message = $('#brief textarea').value;
+    await navigator.clipboard.writeText(window.DV_COMPOSE_BRIEF?.(message) ?? message);
     $('#copy').textContent = 'Copied ✓';
   } catch {
-    $('#brief textarea').select();
+    const ta = $('#brief textarea');
+    ta.value = window.DV_COMPOSE_BRIEF?.(ta.value) ?? ta.value;
+    ta.focus();
+    ta.select();
     $('#copy').textContent = 'Select Copy on your device';
   }
 };
@@ -190,6 +206,7 @@ function projectParams() {
   const params = new URLSearchParams();
   params.set('view', rooms[current][0]);
   params.set('plan', selected);
+  for (const field of [areaInput, roomsInput]) params.set(field.id, field.value);
   options.forEach((item, i) => { if (item.checked) params.append('extra', i); });
   return params;
 }

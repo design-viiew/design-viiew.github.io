@@ -9,3 +9,9 @@
 - [x] T006 Centre the Three.js tower, consolidate controls, remove repeated hero copy and ship local modules.
 - [x] T007 Review reference video, stage ocean approach and interior transition, revise mobile controls and exercise the floor links.
 - [x] T008 Publish static files to a separate Cloudflare Worker and store a clean snapshot privately under the Design View author.
+
+## Public site review
+- [x] T009 Preserve the local 3D changes and clarify the demo and comparison.
+- [x] T010 Add lightweight previews, tour recovery and project directory improvements.
+- [x] T011 Retain scope through tour navigation, protect brief edits and simplify printing.
+- [x] T012 Prepare the tracked site for the main GitHub Pages branch.

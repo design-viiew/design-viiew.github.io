@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Projects — Design View</title>
+<title>Burj Al Waha · 3D Tour Directory — Design View</title>
+<link rel="canonical" href="https://design-viiew.github.io/projects.html">
+<meta property="og:title" content="Explore Burj Al Waha · Design View">
+<meta property="og:image" content="https://design-viiew.github.io/assets/reception.webp">
 <meta name="description" content="Explore Design View's walkable 3D architectural tours: Burj Al Waha tower, estate, living room, chef kitchen, spa, terrace and home cinema.">
 <meta name="theme-color" content="#120f0c">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -36,8 +39,9 @@ footer{padding:36px var(--edge);display:flex;gap:16px 26px;justify-content:space
 </div>
 <section class="pj-top">
   <div class="eyebrow line">Projects &amp; Demos</div>
-  <h1>Walk into <em>anything.</em></h1>
-  <p>Every card opens a live 3D architectural space you can walk through and configure in real time.</p>
+  <h1>Burj Al Waha <em>in 3D.</em></h1>
+  <p>Orbit the tower or enter one of five spaces in the show apartment.</p>
+  <a class="still-link" href="index.html?stills=1#rooms">Browse still renders →</a>
 </section>
 <div class="pj-wrap">
   <div class="dv-chips" role="group" aria-label="Filter projects">
@@ -45,6 +49,7 @@ footer{padding:36px var(--edge);display:flex;gap:16px 26px;justify-content:space
     <button type="button" aria-pressed="false" data-f="exterior">Towers &amp; Outdoor</button>
     <button type="button" aria-pressed="false" data-f="interior">Interiors</button>
   </div>
+  <p id="result-count" role="status">6 views</p>
   <div class="dv-gallery" id="cards"></div>
 </div>
 <footer>
@@ -66,15 +71,16 @@ const data = [
 const box = document.getElementById('cards');
 for (const [type, name, img, room, tag, desc] of data) {
   const c = document.createElement('a');
-  c.className = 'dv-space-card dv-r';
+  c.className = 'dv-space-card';
   c.dataset.type = type;
   c.href = 'tour.html#/room=' + room;
-  c.innerHTML = '<img loading="lazy" alt="' + name + '" src="assets/' + img + '.jpg"><div><small>' + tag + '</small><h3>' + name + '</h3><p>' + desc + '</p><span class="dv-go">Launch 3D Tour ↗</span></div>';
+  c.innerHTML = '<img loading="lazy" alt="' + name + '" src="assets/' + img + '.webp"><div><small>' + tag + '</small><h3>' + name + '</h3><p>' + desc + '</p><span class="dv-go">Launch 3D Tour ↗</span></div>';
   box.append(c);
 }
 document.querySelectorAll('.dv-chips button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.dv-chips button').forEach(x => x.setAttribute('aria-pressed', x === b));
   box.querySelectorAll('.dv-space-card').forEach(c => { c.hidden = b.dataset.f !== 'all' && c.dataset.type !== b.dataset.f; });
+  document.getElementById('result-count').textContent = box.querySelectorAll('a:not([hidden])').length + ' views';
 });
 </script>
 <script defer src="js/premium.js"></script>

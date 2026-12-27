@@ -178,38 +178,15 @@ export class WalkablePenthouseEngine {
     this.scene.environment = this.envTex;
   }
 
-  // A cube capture draws six views; planar mirror renders 1 crisp mirrored view.
-  // Both stay strictly deferred until the spa is active, and refresh on time/light/finish changes!
+  // Crisp 1-pass planar mirror (zero clippingPlanes shader recompiles!) + lightweight 128px cube envMap fallback.
+  // Strictly deferred until spa entry, split across 2 frames so entering the spa NEVER hitches, and refreshes on light/time/finish changes!
   _refreshSpaMirror() {
     if (!this.spaMirrorMesh) return;
     const stateSig = `${this.timeNorm.toFixed(2)}|${this.mainLightsOn}|${this.coveLedsOn}|${this.materialIdx}|${this.faucets.spaLeft}|${this.faucets.spaRight}|${this.faucets.shower}`;
-    if (this._mirrorEnvironment !== this.envTex || this._mirrorStateSig !== stateSig) {
-      if (!this._mirrorCubeRT) {
-        this._mirrorCubeRT = new THREE.WebGLCubeRenderTarget(256, {
-          generateMipmaps: true,
-          minFilter: THREE.LinearMipmapLinearFilter,
-          magFilter: THREE.LinearFilter,
-          type: THREE.UnsignedByteType
-        });
-        this._mirrorCubeCam = new THREE.CubeCamera(0.15, 28, this._mirrorCubeRT);
-      }
-      this.spaMirrorMesh.visible = false;
-      this._mirrorCubeCam.position.set(4.3, 1.78, 8.82);
-      try {
-        this._mirrorCubeCam.update(this.renderer, this.scene);
-      } finally {
-        this.spaMirrorMesh.visible = true;
-      }
-      this._mirrorEnvironment = this.envTex;
-      this._mirrorStateSig = stateSig;
-      if (this.spaMirrorMesh.material && 'envMap' in this.spaMirrorMesh.material) {
-        this.spaMirrorMesh.material.envMap = this._mirrorCubeRT.texture;
-        this.spaMirrorMesh.material.needsUpdate = true;
-      }
-      this._spaPlanarDirty = true;
-    }
+    const needsCube = this._mirrorEnvironment !== this.envTex || this._mirrorStateSig !== stateSig;
+    if (needsCube) this._spaPlanarDirty = true;
 
-    // Crisp 1-pass true planar mirror reflection (only while viewing the spa!)
+    // 1. Crisp 1-pass true planar mirror reflection (hides only the 4 rear-wall meshes -> ZERO shader recompiles!)
     if (!this._mirrorPlanarRT) {
       this._mirrorPlanarRT = new THREE.WebGLRenderTarget(512, 256, {
         minFilter: THREE.LinearFilter,
@@ -225,7 +202,6 @@ export class WalkablePenthouseEngine {
         0.0, 0.0, 0.5, 0.5,
         0.0, 0.0, 0.0, 1.0
       );
-      this._mirrorClipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 8.92);
       this._mirrorLastCam = new THREE.Vector3(999, 999, 999);
       this._mirrorLastRot = new THREE.Vector2(999, 999);
       this._mirrorLookTmp = new THREE.Vector3();
@@ -237,60 +213,87 @@ export class WalkablePenthouseEngine {
       this._mirrorLastCam.distanceToSquared(this.camera.position) > 0.0004 ||
       Math.abs(this._mirrorLastRot.x - this.yaw) > 0.003 ||
       Math.abs(this._mirrorLastRot.y - this.pitch) > 0.003;
-    if (!this._spaPlanarDirty && !moved && this._mirrorFrame > 2) return;
-    if (!this._spaPlanarDirty && this._mirrorFrame % 2 !== 0 && this._mirrorFrame > 2) return;
+    if (this._spaPlanarDirty || (moved && (this._mirrorFrame % 2 === 0 || this._mirrorFrame <= 2))) {
+      this._mirrorLastCam.copy(this.camera.position);
+      this._mirrorLastRot.set(this.yaw, this.pitch);
+      this._spaPlanarDirty = false;
 
-    this._mirrorLastCam.copy(this.camera.position);
-    this._mirrorLastRot.set(this.yaw, this.pitch);
-    this._spaPlanarDirty = false;
+      const mirrorZ = 8.94;
+      const cam = this.camera;
+      const mCam = this._mirrorPlanarCam;
+      mCam.fov = cam.fov;
+      mCam.aspect = cam.aspect;
+      mCam.near = cam.near;
+      mCam.far = cam.far;
+      mCam.updateProjectionMatrix();
 
-    const mirrorZ = 8.94;
-    const cam = this.camera;
-    const mCam = this._mirrorPlanarCam;
-    mCam.fov = cam.fov;
-    mCam.aspect = cam.aspect;
-    mCam.near = cam.near;
-    mCam.far = cam.far;
-    mCam.updateProjectionMatrix();
+      mCam.position.set(cam.position.x, cam.position.y, 2 * mirrorZ - cam.position.z);
+      cam.getWorldDirection(this._mirrorLookTmp);
+      const tx = cam.position.x + this._mirrorLookTmp.x;
+      const ty = cam.position.y + this._mirrorLookTmp.y;
+      const tz = 2 * mirrorZ - (cam.position.z + this._mirrorLookTmp.z);
+      mCam.up.set(0, 1, 0);
+      mCam.lookAt(tx, ty, tz);
+      mCam.updateMatrixWorld();
 
-    mCam.position.set(cam.position.x, cam.position.y, 2 * mirrorZ - cam.position.z);
-    cam.getWorldDirection(this._mirrorLookTmp);
-    const tx = cam.position.x + this._mirrorLookTmp.x;
-    const ty = cam.position.y + this._mirrorLookTmp.y;
-    const tz = 2 * mirrorZ - (cam.position.z + this._mirrorLookTmp.z);
-    mCam.up.set(0, 1, 0);
-    mCam.lookAt(tx, ty, tz);
-    mCam.updateMatrixWorld();
+      this._mirrorMatrix.copy(this._mirrorBias);
+      this._mirrorMatrix.multiply(mCam.projectionMatrix);
+      this._mirrorMatrix.multiply(mCam.matrixWorldInverse);
 
-    this._mirrorMatrix.copy(this._mirrorBias);
-    this._mirrorMatrix.multiply(mCam.projectionMatrix);
-    this._mirrorMatrix.multiply(mCam.matrixWorldInverse);
+      if (this._spaMirrorUniforms) {
+        this._spaMirrorUniforms.uMirrorTex.value = this._mirrorPlanarRT.texture;
+        this._spaMirrorUniforms.uMirrorMatrix.value.copy(this._mirrorMatrix);
+        this._spaMirrorUniforms.uHasMirror.value = 1.0;
+      }
 
-    if (this._spaMirrorUniforms) {
-      this._spaMirrorUniforms.uMirrorTex.value = this._mirrorPlanarRT.texture;
-      this._spaMirrorUniforms.uMirrorMatrix.value.copy(this._mirrorMatrix);
-      this._spaMirrorUniforms.uHasMirror.value = 1.0;
+      const prevRT = this.renderer.getRenderTarget();
+      const prevTM = this.renderer.toneMapping;
+      const prevShadow = this.renderer.shadowMap.enabled;
+      const hideBack = [this.spaMirrorMesh, this.spaMirrorFrame, this.spaMirrorHalo, this.spaWalnutWall].filter(Boolean);
+      hideBack.forEach((m) => { m.visible = false; });
+      this.renderer.shadowMap.enabled = false;
+      this.renderer.toneMapping = THREE.NoToneMapping;
+      this.renderer.setRenderTarget(this._mirrorPlanarRT);
+      this.renderer.clear();
+      try {
+        this.renderer.render(this.scene, mCam);
+      } finally {
+        this.renderer.setRenderTarget(prevRT);
+        this.renderer.toneMapping = prevTM;
+        this.renderer.shadowMap.enabled = prevShadow;
+        hideBack.forEach((m) => { m.visible = true; });
+      }
+      // Defer 6-face cube fallback to the next frame so initial spa entry stays < 15ms!
+      if (needsCube && this._mirrorFrame === 1) return;
     }
 
-    const prevRT = this.renderer.getRenderTarget();
-    const prevClip = this.renderer.clippingPlanes;
-    const prevTM = this.renderer.toneMapping;
-    const prevShadow = this.renderer.shadowMap.enabled;
-    const prevVis = this.spaMirrorMesh.visible;
-    this.spaMirrorMesh.visible = false;
-    this.renderer.shadowMap.enabled = false;
-    this.renderer.toneMapping = THREE.NoToneMapping;
-    this.renderer.clippingPlanes = [this._mirrorClipPlane];
-    this.renderer.setRenderTarget(this._mirrorPlanarRT);
-    this.renderer.clear();
-    try {
-      this.renderer.render(this.scene, mCam);
-    } finally {
-      this.renderer.setRenderTarget(prevRT);
-      this.renderer.clippingPlanes = prevClip;
-      this.renderer.toneMapping = prevTM;
-      this.renderer.shadowMap.enabled = prevShadow;
-      this.spaMirrorMesh.visible = prevVis;
+    // 2. Lightweight 128px mipmapped cube capture for physical clearcoat/envMap reflections (deferred 1 frame after entry)
+    if (needsCube) {
+      if (!this._mirrorCubeRT) {
+        this._mirrorCubeRT = new THREE.WebGLCubeRenderTarget(128, {
+          generateMipmaps: true,
+          minFilter: THREE.LinearMipmapLinearFilter,
+          magFilter: THREE.LinearFilter,
+          type: THREE.UnsignedByteType
+        });
+        this._mirrorCubeCam = new THREE.CubeCamera(0.15, 24, this._mirrorCubeRT);
+      }
+      const prevShadow = this.renderer.shadowMap.enabled;
+      this.spaMirrorMesh.visible = false;
+      this.renderer.shadowMap.enabled = false;
+      this._mirrorCubeCam.position.set(4.3, 1.78, 8.82);
+      try {
+        this._mirrorCubeCam.update(this.renderer, this.scene);
+      } finally {
+        this.renderer.shadowMap.enabled = prevShadow;
+        this.spaMirrorMesh.visible = true;
+      }
+      this._mirrorEnvironment = this.envTex;
+      this._mirrorStateSig = stateSig;
+      if (this.spaMirrorMesh.material && 'envMap' in this.spaMirrorMesh.material) {
+        this.spaMirrorMesh.material.envMap = this._mirrorCubeRT.texture;
+        this.spaMirrorMesh.material.needsUpdate = true;
+      }
     }
   }
 
@@ -2320,6 +2323,7 @@ export class WalkablePenthouseEngine {
     // Back Fluted-Walnut Feature Wall along z = 9.05
     const walnutWall = new THREE.Mesh(new THREE.BoxGeometry(6.9, this.ceilH, 0.12), this.mats.flutedWalnut);
     walnutWall.position.set(4.85, this.ceilH * 0.5, 9.05);
+    this.spaWalnutWall = walnutWall;
     this.scene.add(walnutWall);
 
     // True Planar-Reflected Architectural Backlit Spa Mirror (with lazy mipmapped cube envMap fallback & bronze bezel)!
@@ -2366,10 +2370,12 @@ export class WalkablePenthouseEngine {
     const mirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(3.15, 1.30, 0.022), this.mats.darkBronze);
     mirrorFrame.position.set(4.3, 1.78, 8.972);
     this.scene.add(mirrorFrame);
+    this.spaMirrorFrame = mirrorFrame;
     this.spaMirrorMesh = mirror;
     const haloMat = this._makeCoveMat(0.95);
     const halo = new THREE.Mesh(new THREE.BoxGeometry(3.18, 1.32, 0.02), haloMat);
     halo.position.set(4.3, 1.78, 8.98);
+    this.spaMirrorHalo = halo;
     this.scene.add(halo, mirror);
 
     // Floating Monolithic Chamfered Roman Travertine Double Vanity (xCenter = 4.3, z = 8.55)

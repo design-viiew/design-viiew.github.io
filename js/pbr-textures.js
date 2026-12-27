@@ -213,30 +213,30 @@ export function createInteriorCoronaHDRI(renderer, timeNorm = 0.72) {
         r = 0.055; g = 0.042; b = 0.030;
       }
 
-      // Panoramic Oceanfront Window Portal (-Z) — balanced HDR softbox for crisp satin oak & brass reflections!
+      // Panoramic Oceanfront Window Portal (-Z) — balanced HDR softbox for crisp satin oak & brass reflections without white blowout!
       if (dz < -0.24 && dy > -0.16 && dy < 0.58) {
         const horizFade = smoothstepJS(-0.24, -0.60, dz);
         const vertFade = smoothstepJS(-0.16, 0.04, dy) * smoothstepJS(0.58, 0.34, dy);
         const win = horizFade * vertFade * (1.0 - nightW * 0.84);
-        const wR = THREE.MathUtils.lerp(2.1, 2.75, sunsetW);
-        const wG = THREE.MathUtils.lerp(2.3, 1.82, sunsetW);
-        const wB = THREE.MathUtils.lerp(2.8, 1.12, sunsetW);
+        const wR = THREE.MathUtils.lerp(1.45, 1.92, sunsetW);
+        const wG = THREE.MathUtils.lerp(1.55, 1.32, sunsetW);
+        const wB = THREE.MathUtils.lerp(1.85, 0.86, sunsetW);
         r += win * wR; g += win * wG; b += win * wB;
       }
 
       // East Panoramic Kitchen Window Portal (+X)
       if (dx > 0.32 && dy > -0.14 && dy < 0.54) {
         const win2 = smoothstepJS(0.32, 0.66, dx) * smoothstepJS(-0.14, 0.05, dy) * smoothstepJS(0.54, 0.32, dy) * (1.0 - nightW * 0.82);
-        r += win2 * THREE.MathUtils.lerp(1.5, 2.0, sunsetW);
-        g += win2 * THREE.MathUtils.lerp(1.7, 1.38, sunsetW);
-        b += win2 * THREE.MathUtils.lerp(2.1, 0.86, sunsetW);
+        r += win2 * THREE.MathUtils.lerp(1.15, 1.48, sunsetW);
+        g += win2 * THREE.MathUtils.lerp(1.25, 1.05, sunsetW);
+        b += win2 * THREE.MathUtils.lerp(1.48, 0.72, sunsetW);
       }
 
       // Focused HDR Solar Specular Core right outside the panoramic glass (crisp glint on brass & oak without clipping!)
       const sDot = Math.max(0, dx * sunX + dy * sunY + dz * sunZ);
       if (sDot > 0.65) {
         const sunVis = 1.0 - nightW * 0.94;
-        const sunGlint = (Math.pow(sDot, 28.0) * 1.6 + Math.pow(sDot, 220.0) * 10.5) * sunVis;
+        const sunGlint = (Math.pow(sDot, 28.0) * 1.1 + Math.pow(sDot, 220.0) * 6.5) * sunVis;
         r += sunGlint * 1.05;
         g += sunGlint * THREE.MathUtils.lerp(0.95, 0.72, sunsetW);
         b += sunGlint * THREE.MathUtils.lerp(0.84, 0.40, sunsetW);
@@ -289,7 +289,7 @@ export function deriveCoronaPBRMaps(image, {
   rotation = 0,
   anisotropy = 8
 } = {}) {
-  const size = image.naturalWidth >= 1024 ? 1024 : 512;
+  const size = 512;
   const srcCan = document.createElement('canvas');
   srcCan.width = srcCan.height = size;
   const sCtx = srcCan.getContext('2d');
@@ -317,7 +317,7 @@ export function deriveCoronaPBRMaps(image, {
   const rd = rImg.data;
 
   const mask = size - 1;
-  const at = (x, y) => lum[((y & mask) << 9) | (x & mask)];
+  const at = (x, y) => lum[(y & mask) * size + (x & mask)];
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -332,7 +332,7 @@ export function deriveCoronaPBRMaps(image, {
       const invLen = 1.0 / (Math.sqrt(nx * nx + ny * ny + 1.0) || 1.0);
       nx *= invLen; ny *= invLen; const nz = invLen;
 
-      const idx = ((y << 9) | x) << 2;
+      const idx = (y * size + x) << 2;
       nd[idx] = Math.round((nx * 0.5 + 0.5) * 255);
       nd[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
       nd[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
@@ -363,43 +363,55 @@ export function deriveCoronaPBRMaps(image, {
 }
 
 // ============================================================================
-// 4. HAND-TROWELED VENETIAN LIMEWASH PLASTER (Kills flat untextured CGI walls!)
+// 4. HAND-TROWELED ARCHITECTURAL LIMEWASH PLASTER (Refined Matte Corona Finish!)
 // ============================================================================
 export function createVenetianPlasterMaps() {
-  const size = 256;
+  const size = 512;
   const rng = mulberry32(604);
 
   const aCan = document.createElement('canvas'); aCan.width = aCan.height = size;
   const aCtx = aCan.getContext('2d');
-  aCtx.fillStyle = '#EAE0D0';
+  aCtx.fillStyle = '#EFE7DB';
   aCtx.fillRect(0, 0, size, size);
 
   const rCan = document.createElement('canvas'); rCan.width = rCan.height = size;
   const rCtx = rCan.getContext('2d');
-  rCtx.fillStyle = '#C6C6C6';
+  rCtx.fillStyle = '#D8D8D8';
   rCtx.fillRect(0, 0, size, size);
 
-  // Soft artisanal trowel sweeps (creates real Corona architectural plaster depth under grazing light!)
-  for (let i = 0; i < 240; i++) {
+  // Subtle wide architectural lime-plaster trowel washes (zero muddy blotches or polka-dot ceilings!)
+  for (let i = 0; i < 140; i++) {
     const x = rng() * size, y = rng() * size;
-    const rad = 18 + rng() * 54;
-    const g = aCtx.createRadialGradient(x, y, 2, x, y, rad);
+    const rx = 54 + rng() * 96;
+    const ry = 22 + rng() * 44;
+    const ang = (rng() - 0.5) * 0.45;
     const bright = rng() > 0.48;
-    g.addColorStop(0, bright ? 'rgba(255,249,240,0.12)' : 'rgba(176,158,136,0.12)');
+    aCtx.save();
+    aCtx.translate(x, y);
+    aCtx.rotate(ang);
+    aCtx.scale(1, ry / rx);
+    const g = aCtx.createRadialGradient(0, 0, 4, 0, 0, rx);
+    g.addColorStop(0, bright ? 'rgba(255,251,244,0.045)' : 'rgba(196,184,168,0.042)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
     aCtx.fillStyle = g;
-    aCtx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    aCtx.fillRect(-rx, -rx, rx * 2, rx * 2);
+    aCtx.restore();
 
-    const rg = rCtx.createRadialGradient(x, y, 2, x, y, rad);
-    rg.addColorStop(0, bright ? 'rgba(155,155,155,0.22)' : 'rgba(225,225,225,0.22)');
+    rCtx.save();
+    rCtx.translate(x, y);
+    rCtx.rotate(ang);
+    rCtx.scale(1, ry / rx);
+    const rg = rCtx.createRadialGradient(0, 0, 4, 0, 0, rx);
+    rg.addColorStop(0, bright ? 'rgba(202,202,202,0.10)' : 'rgba(232,232,232,0.10)');
     rg.addColorStop(1, 'rgba(0,0,0,0)');
     rCtx.fillStyle = rg;
-    rCtx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    rCtx.fillRect(-rx, -rx, rx * 2, rx * 2);
+    rCtx.restore();
   }
-  // Fine mineral plaster grain
-  for (let i = 0; i < 3600; i++) {
-    const v = 212 + Math.floor(rng() * 34);
-    aCtx.fillStyle = `rgba(${v},${v - 9},${v - 19},0.22)`;
+  // Delicate fine mineral lime grain
+  for (let i = 0; i < 9000; i++) {
+    const v = 226 + Math.floor(rng() * 24);
+    aCtx.fillStyle = `rgba(${v},${v - 7},${v - 16},0.16)`;
     aCtx.fillRect(rng() * size, rng() * size, 1.5, 1.5);
   }
 
@@ -408,15 +420,16 @@ export function createVenetianPlasterMaps() {
   const nImg = nCtx.createImageData(size, size);
   const src = aCtx.getImageData(0, 0, size, size).data;
   const nd = nImg.data;
-  const at = (x, y) => src[((((y & 255) << 8) | (x & 255)) << 2)] / 255;
+  const mask = size - 1;
+  const at = (x, y) => src[(((y & mask) * size + (x & mask)) << 2)] / 255;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const gx = (at(x + 1, y) - at(x - 1, y)) * 1.3;
-      const gy = (at(x, y + 1) - at(x, y - 1)) * 1.3;
-      const idx = (((y << 8) | x) << 2);
+      const gx = (at(x + 1, y) - at(x - 1, y)) * 0.85;
+      const gy = (at(x, y + 1) - at(x, y - 1)) * 0.85;
+      const idx = (y * size + x) << 2;
       nd[idx] = Math.round((-gx * 0.5 + 0.5) * 255);
       nd[idx + 1] = Math.round((-gy * 0.5 + 0.5) * 255);
-      nd[idx + 2] = 246;
+      nd[idx + 2] = 250;
       nd[idx + 3] = 255;
     }
   }
@@ -425,7 +438,7 @@ export function createVenetianPlasterMaps() {
   const mk = (can, srgb) => {
     const t = new THREE.CanvasTexture(can);
     t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
-    t.repeat.set(3.5, 2.2);
+    t.repeat.set(2.2, 1.6);
     t.anisotropy = 8;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     return t;
@@ -503,7 +516,7 @@ export function createBoucleFabricMaps() {
   const rng = mulberry32(412);
   const aCan = document.createElement('canvas'); aCan.width = aCan.height = size;
   const aCtx = aCan.getContext('2d');
-  aCtx.fillStyle = '#EAE1D4';
+  aCtx.fillStyle = '#EFE7DB';
   aCtx.fillRect(0, 0, size, size);
 
   const nCan = document.createElement('canvas'); nCan.width = nCan.height = size;
@@ -511,20 +524,33 @@ export function createBoucleFabricMaps() {
   nCtx.fillStyle = '#8080FF';
   nCtx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 26800; i++) {
-    const x = rng() * size, y = rng() * size, r = 1.1 + rng() * 2.1;
-    const v = 180 + Math.floor(rng() * 68);
-    aCtx.fillStyle = `rgb(${v},${v - 9},${v - 20})`;
+  // Subtle woven warp/weft linen-bouclé yarn understructure
+  for (let y = 0; y < size; y += 4) {
+    const v = 224 + Math.floor(rng() * 18);
+    aCtx.fillStyle = `rgba(${v},${v - 8},${v - 18},0.35)`;
+    aCtx.fillRect(0, y, size, 1.5);
+  }
+  for (let x = 0; x < size; x += 4) {
+    const v = 218 + Math.floor(rng() * 20);
+    aCtx.fillStyle = `rgba(${v},${v - 8},${v - 18},0.28)`;
+    aCtx.fillRect(x, 0, 1.5, size);
+  }
+
+  // Fine tactile knotted wool bouclé loops with warm highlights & micro-crevices
+  for (let i = 0; i < 32000; i++) {
+    const x = rng() * size, y = rng() * size, r = 0.9 + rng() * 1.9;
+    const v = 198 + Math.floor(rng() * 52);
+    aCtx.fillStyle = `rgb(${v},${v - 8},${v - 18})`;
     aCtx.beginPath(); aCtx.arc(x, y, r, 0, Math.PI * 2); aCtx.fill();
 
-    const nx = 88 + Math.floor(rng() * 80), ny = 88 + Math.floor(rng() * 80);
-    nCtx.fillStyle = `rgb(${nx},${ny},238)`;
+    const nx = 92 + Math.floor(rng() * 72), ny = 92 + Math.floor(rng() * 72);
+    nCtx.fillStyle = `rgb(${nx},${ny},240)`;
     nCtx.beginPath(); nCtx.arc(x, y, r, 0, Math.PI * 2); nCtx.fill();
   }
   const map = new THREE.CanvasTexture(aCan);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(6, 6); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(8, 8); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const normalMap = new THREE.CanvasTexture(nCan);
-  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping; normalMap.repeat.set(6, 6); normalMap.anisotropy = 8;
+  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping; normalMap.repeat.set(8, 8); normalMap.anisotropy = 8;
   return { map, normalMap };
 }
 
@@ -533,7 +559,7 @@ export function createWovenRugMaps() {
   const rng = mulberry32(519);
   const aCan = document.createElement('canvas'); aCan.width = aCan.height = size;
   const aCtx = aCan.getContext('2d');
-  aCtx.fillStyle = '#C9BCAA';
+  aCtx.fillStyle = '#DED3C2';
   aCtx.fillRect(0, 0, size, size);
 
   const nCan = document.createElement('canvas'); nCan.width = nCan.height = size;
@@ -541,25 +567,30 @@ export function createWovenRugMaps() {
   nCtx.fillStyle = '#8080FF';
   nCtx.fillRect(0, 0, size, size);
 
-  const step = 8;
+  // Hand-loomed speckled oatmeal & warm greige wool bouclé rug (matches architectural reel!)
+  const step = 6;
   for (let y = 0; y < size; y += step) {
+    const rowVar = (rng() - 0.5) * 14;
     for (let x = 0; x < size; x += step) {
       const alt = ((x / step) + (y / step)) % 2 === 0;
-      const base = 186 + Math.floor(rng() * 38) + (alt ? 12 : -12);
-      aCtx.fillStyle = `rgb(${base},${base - 11},${base - 25})`;
-      aCtx.fillRect(x + 1, y + 1, step - 2, step - 2);
-      aCtx.fillStyle = 'rgba(64,52,38,0.44)';
-      aCtx.fillRect(x, y, step, 1.3);
-      aCtx.fillRect(x, y, 1.3, step);
+      const fleck = rng();
+      let base = 204 + rowVar + Math.floor(rng() * 28) + (alt ? 7 : -7);
+      if (fleck < 0.08) base -= 42; // subtle organic dark wool speckle
+      else if (fleck > 0.88) base += 18; // soft cream slub highlight
+      base = Math.max(124, Math.min(246, Math.round(base)));
+      aCtx.fillStyle = `rgb(${base},${base - 9},${base - 20})`;
+      aCtx.fillRect(x + 0.6, y + 0.6, step - 1.2, step - 1.2);
+      aCtx.fillStyle = 'rgba(132,118,98,0.16)';
+      aCtx.fillRect(x, y, step, 0.8);
 
-      nCtx.fillStyle = alt ? 'rgb(166,112,232)' : 'rgb(92,158,232)';
-      nCtx.fillRect(x + 1, y + 1, step - 2, step - 2);
+      nCtx.fillStyle = alt ? 'rgb(154,118,236)' : 'rgb(102,148,236)';
+      nCtx.fillRect(x + 0.6, y + 0.6, step - 1.2, step - 1.2);
     }
   }
   const map = new THREE.CanvasTexture(aCan);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(5, 4); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(0.72, 0.72); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const normalMap = new THREE.CanvasTexture(nCan);
-  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping; normalMap.repeat.set(5, 4); normalMap.anisotropy = 8;
+  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping; normalMap.repeat.set(0.72, 0.72); normalMap.anisotropy = 8;
   return { map, normalMap };
 }
 

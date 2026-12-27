@@ -244,46 +244,70 @@ export const VOLUMETRIC_CLOUD_SLAB_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uSunDir, uCameraPos;
   varying vec3 vWorldPos;
   float field(vec3 q) {
-    return texture(uField,q).r;
+    return texture(uField, q).r;
   }
   float cloud(vec3 p) {
-    // One continuous volume with a broad base and an eroded, uneven crown.
-    vec3 q = (p + vec3(uTime*.92,0.,uTime*.36)) * vec3(.00031,.00043,.00031);
-    float mass = field(q)*.57 + field(q*2.13)*.26 + field(q*4.4)*.12 + field(q*9.3)*.05;
-    float h = (p.y-68.)/76.;
-    float profile = smoothstep(.0,.18,h)*(1.-smoothstep(.52,1.,h));
-    float clearing = smoothstep(.46,1.12,(length(p.xz)+26.*(mass-.5))/uClearingR);
-    return smoothstep(.34,.68,mass)*profile*clearing;
+    // Crisp multi-octave billowing volumetric cumulus sea with a dynamic sightline canyon parting straight onto Burj Al Waha!
+    vec3 q = (p + vec3(uTime * 1.4, 0.0, uTime * 0.55)) * vec3(0.0026, 0.0066, 0.0026);
+    float f1 = field(q);
+    float f2 = field(q * 2.12 + vec3(0.17, 0.31, 0.23));
+    float f3 = field(q * 4.35 - vec3(0.11, 0.19, 0.29));
+    float f4 = field(q * 8.60 + vec3(0.41, 0.07, 0.13));
+    float billow = 1.0 - abs(f2 * 2.0 - 1.0);
+    float mass = f1 * 0.48 + mix(f2, billow * billow, 0.46) * 0.28 + f3 * 0.15 + f4 * 0.09;
+    float h = clamp((p.y - 58.0) / 88.0, 0.0, 1.0);
+    float profile = smoothstep(0.0, 0.22, h) * (1.0 - smoothstep(0.56, 1.0, h));
+    // Sightline-aligned organic cloud canyon: keeps Burj Al Waha's crown & upper facade heroically framed from frame 1!
+    vec3 crownTarget = vec3(0.0, 48.0, 0.0);
+    vec3 sightDir = normalize(crownTarget - uCameraPos);
+    vec3 rel = p - uCameraPos;
+    float along = max(0.0, dot(rel, sightDir));
+    float rayDist = length(rel - sightDir * along);
+    float towerClear = min(rayDist, length(p.xz) * 0.85);
+    float clearing = smoothstep(0.55, 1.28, (towerClear + 28.0 * (mass - 0.5)) / max(24.0, uClearingR));
+    return smoothstep(0.42, 0.74, mass) * profile * clearing;
   }
-  void main(){
-    vec3 dir=normalize(vWorldPos-uCameraPos);
-    if(dir.y>=-.018 || uCameraPos.y<=68.) discard;
-    float entry=max(0.,(144.-uCameraPos.y)/dir.y);
-    float leave=min(510.,(68.-uCameraPos.y)/dir.y);
-    if(leave<=entry) discard;
-    float stride=(leave-entry)/float(CLOUD_STEPS);
-    float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-    float trans=1.;
-    vec3 sum=vec3(0.);
-    float dusk=smoothstep(.40,.72,uTimeNorm);
-    float night=smoothstep(.76,.95,uTimeNorm);
-    vec3 sun=normalize(uSunDir);
-    float phase=pow(max(0.,dot(dir,sun)),8.);
-    for(int i=0;i<CLOUD_STEPS;i++){
-      vec3 p=uCameraPos+dir*(entry+stride*(float(i)+jitter));
-      float den=cloud(p);
-      if(den<.015) continue;
-      float visibility=exp(-1.36*cloud(p+sun*11.)-.8*cloud(p+sun*25.));
-      float top=smoothstep(70.,138.,p.y);
-      vec3 shade=mix(vec3(.095,.155,.255),vec3(.51,.61,.76),top);
-      vec3 light=mix(vec3(1.26,1.28,1.31),vec3(1.57,.97,.57),dusk);
-      vec3 radiance=shade+light*visibility*(.57+.41*top+phase*.72);
-      float absorb=1.-exp(-den*stride*.068*uOpacity);
-      sum+=trans*absorb*mix(radiance,radiance*vec3(.085,.14,.26),night);
-      trans*=1.-absorb;
-      if(trans<.024) break;
+  void main() {
+    if (uOpacity < 0.004) discard;
+    vec3 dir = normalize(vWorldPos - uCameraPos);
+    if (abs(dir.y) < 0.012) discard;
+    float ta = (146.0 - uCameraPos.y) / dir.y;
+    float tb = (58.0 - uCameraPos.y) / dir.y;
+    float entry = max(4.0, min(ta, tb));
+    float leave = min(560.0, max(ta, tb));
+    if (leave <= entry + 1.0) discard;
+    float stride = (leave - entry) / float(CLOUD_STEPS);
+    float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float trans = 1.0;
+    vec3 sum = vec3(0.0);
+    float dusk = smoothstep(0.40, 0.72, uTimeNorm) * (1.0 - smoothstep(0.76, 0.94, uTimeNorm));
+    float night = smoothstep(0.76, 0.95, uTimeNorm);
+    vec3 sun = normalize(uSunDir);
+    float cosT = max(0.0, dot(dir, sun));
+    float phase = pow(cosT, 6.0) * 0.65 + pow(cosT, 22.0) * 1.15;
+    for (int i = 0; i < CLOUD_STEPS; i++) {
+      vec3 p = uCameraPos + dir * (entry + stride * (float(i) + jitter));
+      float den = cloud(p);
+      if (den < 0.012) continue;
+      float sunOcc = cloud(p + sun * 14.0) * 1.25 + cloud(p + sun * 32.0) * 0.85;
+      float visibility = exp(-sunOcc);
+      float powder = 1.0 - exp(-den * 3.2);
+      float top = smoothstep(60.0, 142.0, p.y);
+      vec3 shadeDay = mix(vec3(0.42, 0.54, 0.72), vec3(0.84, 0.89, 0.95), top);
+      vec3 shadeDusk = mix(vec3(0.22, 0.25, 0.42), vec3(0.72, 0.56, 0.62), top);
+      vec3 shade = mix(shadeDay, shadeDusk, dusk);
+      vec3 light = mix(vec3(1.16, 1.14, 1.08), vec3(1.48, 0.94, 0.56), dusk);
+      vec3 radiance = shade + light * visibility * (0.48 + 0.64 * powder) * (0.58 + 0.42 * top + phase * 0.55);
+      float absorb = 1.0 - exp(-den * stride * 0.056 * uOpacity);
+      sum += trans * absorb * mix(radiance, radiance * vec3(0.09, 0.14, 0.26), night);
+      trans *= 1.0 - absorb;
+      if (trans < 0.04) break;
     }
-    gl_FragColor=vec4(sum/max(.001,1.-trans),1.-trans);
+    // Soft height fade near cloud base so exiting the cloud deck is silky smooth (zero 1-frame pop!)
+    float exitSoft = smoothstep(42.0, 68.0, uCameraPos.y);
+    float alpha = (1.0 - trans) * mix(0.35, 1.0, exitSoft);
+    if (alpha < 0.006) discard;
+    gl_FragColor = vec4(sum / max(0.001, 1.0 - trans), alpha);
   }
 `;
 
@@ -517,33 +541,40 @@ export const OCEAN_FRAGMENT_SHADER = /* glsl */ `
     float sunsetW = smoothstep(0.42, 0.72, uTimeNorm) * (1.0 - smoothstep(0.76, 0.94, uTimeNorm));
     float nightW = smoothstep(0.76, 0.96, uTimeNorm);
 
-    vec3 deepCol    = vec3(0.012, 0.036, 0.048);
-    vec3 shallowCol = vec3(0.036, 0.082, 0.076);
+    vec3 deepCol    = vec3(0.016, 0.052, 0.066);
+    vec3 shallowCol = vec3(0.038, 0.095, 0.086);
     float centerGrad = clamp(noise(vWorldPos.xz * 0.055), 0.0, 1.0);
-    vec3 waterBase = mix(deepCol, shallowCol, centerGrad * 0.40);
-    waterBase = mix(waterBase, vec3(0.007, 0.016, 0.038), nightW * 0.88);
+    vec3 waterBase = mix(deepCol, shallowCol, centerGrad * 0.44);
+    waterBase = mix(waterBase, vec3(0.008, 0.018, 0.042), nightW * 0.88);
 
     vec3 reflDir = reflect(-V, N);
     float rElev = clamp(reflDir.y, 0.0, 1.0);
-    vec3 skyReflectDay = mix(vec3(0.54, 0.70, 0.88), vec3(0.14, 0.34, 0.66), pow(rElev, 0.6));
-    vec3 skyReflectDusk = mix(vec3(0.86, 0.60, 0.42), vec3(0.16, 0.26, 0.48), pow(rElev, 0.55));
+    vec3 skyReflectDay = mix(vec3(0.42, 0.62, 0.84), vec3(0.11, 0.30, 0.64), pow(rElev, 0.55));
+    vec3 skyReflectDusk = mix(vec3(0.88, 0.52, 0.28), vec3(0.12, 0.19, 0.38), pow(rElev, 0.45));
     vec3 skyReflect = mix(skyReflectDay, skyReflectDusk, sunsetW);
-    skyReflect = mix(skyReflect, vec3(0.035, 0.07, 0.17), nightW);
+    skyReflect = mix(skyReflect, vec3(0.03, 0.06, 0.16), nightW);
+
+    // Rich directional golden-sunset shimmer + dark palm/tower reflection across lake ripples even in Smooth mode!
+    float sunTrack = pow(max(0.0, dot(normalize(vec3(reflDir.x, max(0.06, reflDir.y), reflDir.z)), L)), 24.0);
+    skyReflect += mix(vec3(0.85, 0.88, 0.92), vec3(1.18, 0.72, 0.34), sunsetW) * sunTrack * (1.0 - nightW * 0.85) * 0.72;
+    vec2 toTower = normalize(vec2(-vWorldPos.x, -vWorldPos.z) + 0.001);
+    float towerAlign = pow(max(0.0, dot(normalize(reflDir.xz + 0.001), toTower)), 14.0);
+    float towerGlowRefl = towerAlign * smoothstep(0.36, 0.02, rElev);
+    skyReflect = mix(skyReflect, mix(vec3(0.09, 0.08, 0.09), vec3(0.82, 0.54, 0.28), sunsetW * 0.52 + nightW * 0.85), towerGlowRefl * 0.60);
 
     vec3 reflCol = skyReflect;
     if (uHasReflect > 0.5 && vReflectUv.w > 0.001) {
       vec2 projUv = vReflectUv.xy / vReflectUv.w;
       vec2 rippleOffset = vec2(N.x, N.z) * 0.075;
       vec2 rUv = clamp(projUv + rippleOffset, vec2(0.004), vec2(0.996));
-      // Softly compress overly bright reflections in water so lake stays glassy like tower-masterpiece.webp!
       vec3 planarSample = texture2D(uReflectTex, rUv).rgb;
       planarSample = planarSample / (1.0 + max(vec3(0.0), planarSample - 0.95) * 0.55);
       reflCol = mix(skyReflect, planarSample, 0.82);
     }
 
     float bankMask = smoothstep(0.0, 1.0, noise(vWorldPos.xz * 0.12 + 3.0));
-    vec3 col = mix(waterBase, reflCol, clamp(fresnel * 0.92 + 0.14, 0.16, 0.84));
-    col = mix(col, col * vec3(0.68, 0.80, 0.72), bankMask * 0.18 * (1.0 - nightW));
+    vec3 col = mix(waterBase, reflCol, clamp(fresnel * 0.56 + 0.12, 0.14, 0.62));
+    col = mix(col, col * vec3(0.66, 0.84, 0.72), bankMask * 0.20 * (1.0 - nightW));
 
     // Restrained Corona micro-glitter path (never causes whiteout bloom across the lake!)
     vec3 H = normalize(L + V);

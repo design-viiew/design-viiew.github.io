@@ -173,11 +173,19 @@ export class WalkablePenthouseEngine {
     this.scene.environment = this.envTex;
   }
 
-  // A cube capture draws six views. Only pay for it when the spa is in use.
+  // A cube capture draws six views; planar mirror renders 1 crisp mirrored view.
+  // Both stay strictly deferred until the spa is active, and refresh on time/light/finish changes!
   _refreshSpaMirror() {
-    if (this.spaMirrorMesh && this._mirrorEnvironment !== this.envTex) {
+    if (!this.spaMirrorMesh) return;
+    const stateSig = `${this.timeNorm.toFixed(2)}|${this.mainLightsOn}|${this.coveLedsOn}|${this.materialIdx}|${this.faucets.spaLeft}|${this.faucets.spaRight}|${this.faucets.shower}`;
+    if (this._mirrorEnvironment !== this.envTex || this._mirrorStateSig !== stateSig) {
       if (!this._mirrorCubeRT) {
-        this._mirrorCubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+        this._mirrorCubeRT = new THREE.WebGLCubeRenderTarget(256, {
+          generateMipmaps: true,
+          minFilter: THREE.LinearMipmapLinearFilter,
+          magFilter: THREE.LinearFilter,
+          type: THREE.UnsignedByteType
+        });
         this._mirrorCubeCam = new THREE.CubeCamera(0.15, 28, this._mirrorCubeRT);
       }
       this.spaMirrorMesh.visible = false;
@@ -188,9 +196,96 @@ export class WalkablePenthouseEngine {
         this.spaMirrorMesh.visible = true;
       }
       this._mirrorEnvironment = this.envTex;
-      this.spaMirrorMesh.material.envMap = this._mirrorCubeRT.texture;
-      this.spaMirrorMesh.material.envMapIntensity = 1.15;
-      this.spaMirrorMesh.material.needsUpdate = true;
+      this._mirrorStateSig = stateSig;
+      if (this.spaMirrorMesh.material && 'envMap' in this.spaMirrorMesh.material) {
+        this.spaMirrorMesh.material.envMap = this._mirrorCubeRT.texture;
+        this.spaMirrorMesh.material.needsUpdate = true;
+      }
+      this._spaPlanarDirty = true;
+    }
+
+    // Crisp 1-pass true planar mirror reflection (only while viewing the spa!)
+    if (!this._mirrorPlanarRT) {
+      this._mirrorPlanarRT = new THREE.WebGLRenderTarget(512, 256, {
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        type: THREE.HalfFloatType,
+        depthBuffer: true
+      });
+      this._mirrorPlanarCam = new THREE.PerspectiveCamera();
+      this._mirrorMatrix = new THREE.Matrix4();
+      this._mirrorBias = new THREE.Matrix4().set(
+        0.5, 0.0, 0.0, 0.5,
+        0.0, 0.5, 0.0, 0.5,
+        0.0, 0.0, 0.5, 0.5,
+        0.0, 0.0, 0.0, 1.0
+      );
+      this._mirrorClipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 8.92);
+      this._mirrorLastCam = new THREE.Vector3(999, 999, 999);
+      this._mirrorLastRot = new THREE.Vector2(999, 999);
+      this._mirrorLookTmp = new THREE.Vector3();
+      this._mirrorFrame = 0;
+    }
+
+    this._mirrorFrame++;
+    const moved =
+      this._mirrorLastCam.distanceToSquared(this.camera.position) > 0.0004 ||
+      Math.abs(this._mirrorLastRot.x - this.yaw) > 0.003 ||
+      Math.abs(this._mirrorLastRot.y - this.pitch) > 0.003;
+    if (!this._spaPlanarDirty && !moved && this._mirrorFrame > 2) return;
+    if (!this._spaPlanarDirty && this._mirrorFrame % 2 !== 0 && this._mirrorFrame > 2) return;
+
+    this._mirrorLastCam.copy(this.camera.position);
+    this._mirrorLastRot.set(this.yaw, this.pitch);
+    this._spaPlanarDirty = false;
+
+    const mirrorZ = 8.94;
+    const cam = this.camera;
+    const mCam = this._mirrorPlanarCam;
+    mCam.fov = cam.fov;
+    mCam.aspect = cam.aspect;
+    mCam.near = cam.near;
+    mCam.far = cam.far;
+    mCam.updateProjectionMatrix();
+
+    mCam.position.set(cam.position.x, cam.position.y, 2 * mirrorZ - cam.position.z);
+    cam.getWorldDirection(this._mirrorLookTmp);
+    const tx = cam.position.x + this._mirrorLookTmp.x;
+    const ty = cam.position.y + this._mirrorLookTmp.y;
+    const tz = 2 * mirrorZ - (cam.position.z + this._mirrorLookTmp.z);
+    mCam.up.set(0, 1, 0);
+    mCam.lookAt(tx, ty, tz);
+    mCam.updateMatrixWorld();
+
+    this._mirrorMatrix.copy(this._mirrorBias);
+    this._mirrorMatrix.multiply(mCam.projectionMatrix);
+    this._mirrorMatrix.multiply(mCam.matrixWorldInverse);
+
+    if (this._spaMirrorUniforms) {
+      this._spaMirrorUniforms.uMirrorTex.value = this._mirrorPlanarRT.texture;
+      this._spaMirrorUniforms.uMirrorMatrix.value.copy(this._mirrorMatrix);
+      this._spaMirrorUniforms.uHasMirror.value = 1.0;
+    }
+
+    const prevRT = this.renderer.getRenderTarget();
+    const prevClip = this.renderer.clippingPlanes;
+    const prevTM = this.renderer.toneMapping;
+    const prevShadow = this.renderer.shadowMap.enabled;
+    const prevVis = this.spaMirrorMesh.visible;
+    this.spaMirrorMesh.visible = false;
+    this.renderer.shadowMap.enabled = false;
+    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.renderer.clippingPlanes = [this._mirrorClipPlane];
+    this.renderer.setRenderTarget(this._mirrorPlanarRT);
+    this.renderer.clear();
+    try {
+      this.renderer.render(this.scene, mCam);
+    } finally {
+      this.renderer.setRenderTarget(prevRT);
+      this.renderer.clippingPlanes = prevClip;
+      this.renderer.toneMapping = prevTM;
+      this.renderer.shadowMap.enabled = prevShadow;
+      this.spaMirrorMesh.visible = prevVis;
     }
   }
 
@@ -226,6 +321,7 @@ export class WalkablePenthouseEngine {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.localClippingEnabled = true;
 
     this.container.appendChild(this.renderer.domElement);
     this.renderer.domElement.addEventListener("wheel", event => {
@@ -273,28 +369,28 @@ export class WalkablePenthouseEngine {
 
     this._captureInteriorCubeReflections();
 
-    // Corona-calibrated soft architectural GI bounce + crisp golden sun shafts + cool sky window fill
-    this.hemiLight = new THREE.HemisphereLight(0xEAE2D6, 0x241A12, 0.36);
+    // Corona-calibrated soft architectural GI bounce + crisp dappled oculus sunlight + cool sky window fill
+    this.hemiLight = new THREE.HemisphereLight(0xF2E8D9, 0x2B2016, 0.44);
     this.scene.add(this.hemiLight);
 
-    // Direct low golden sun slashing diagonally through panoramic glass across oak floor & fireplace!
-    this.sunLight = new THREE.DirectionalLight(0xFFC278, 2.25);
-    this.sunLight.position.set(11, 9.5, -22);
+    // Direct golden sun streaming through circular skylight oculus & tree canopy onto sofa, pillows, coffee table & oak floor!
+    this.sunLight = new THREE.DirectionalLight(0xFFC882, 2.55);
+    this.sunLight.position.set(0.4, 14.5, -9.2);
     this.sunLight.castShadow = true;
     const sRes = isMob ? 1024 : 2048;
     this.sunLight.shadow.mapSize.set(sRes, sRes);
-    this.sunLight.shadow.camera.near = 2;
-    this.sunLight.shadow.camera.far = 65;
-    this.sunLight.shadow.camera.left = -14;
-    this.sunLight.shadow.camera.right = 14;
-    this.sunLight.shadow.camera.top = 12;
-    this.sunLight.shadow.camera.bottom = -6;
-    this.sunLight.shadow.bias = -0.00025;
-    this.sunLight.shadow.normalBias = 0.009;
+    this.sunLight.shadow.camera.near = 4;
+    this.sunLight.shadow.camera.far = 42;
+    this.sunLight.shadow.camera.left = -9.5;
+    this.sunLight.shadow.camera.right = 11.5;
+    this.sunLight.shadow.camera.top = 9.0;
+    this.sunLight.shadow.camera.bottom = -8.5;
+    this.sunLight.shadow.bias = -0.00018;
+    this.sunLight.shadow.normalBias = 0.011;
     this.scene.add(this.sunLight);
 
     // Cool sky window bounce from panoramic -Z glazing (authentic warm-sun vs cool-sky Corona depth!)
-    this.skyPortalLight = new THREE.DirectionalLight(0x9AC4F4, 0.46);
+    this.skyPortalLight = new THREE.DirectionalLight(0x9EC6F6, 0.42);
     this.skyPortalLight.position.set(-4, 6, -18);
     this.scene.add(this.skyPortalLight);
 
@@ -336,14 +432,14 @@ export class WalkablePenthouseEngine {
 
     // 2. Corona Wide-Plank European White Oak PBR (.webp)
     this.oakFloorTex = loader.load('assets/corona-oak-plank.webp', (tex) => {
-      const pbr = deriveCoronaPBRMaps(tex.image, { strength: 2.35, roughMin: 0.14, roughMax: 0.64, repeat: [5.5, 5.5], anisotropy: maxAniso });
+      const pbr = deriveCoronaPBRMaps(tex.image, { strength: 2.1, roughMin: 0.28, roughMax: 0.72, repeat: [5.5, 5.5], anisotropy: maxAniso });
       const grain = pbr.roughnessMap.clone();
       grain.repeat.copy(this.oakMillworkTex.repeat);
       grain.rotation = Math.PI / 2;
       for (const mat of Object.values(this.mats)) {
         if (mat.map !== this.oakMillworkTex) continue;
         mat.roughnessMap = grain;
-        mat.roughness = .78;
+        mat.roughness = 0.78;
         mat.needsUpdate = true;
       }
       if (this.mats?.oakFloor) {
@@ -373,71 +469,71 @@ export class WalkablePenthouseEngine {
     this.rugMaps = createWovenRugMaps();
     this.shadowDecalTex = createSoftShadowDecalTexture();
 
-    // Core Architectural Materials (Corona-calibrated depth, satin sheen & ZERO white clipping!)
+    // Core Architectural Materials (Corona-calibrated satin sheen & ZERO white blowout!)
     this.mats = {
       oakFloor: new THREE.MeshPhysicalMaterial({
         map: this.oakFloorTex,
         normalMap: this.stoneNormal,
-        normalScale: new THREE.Vector2(0.45, 0.45),
-        color: 0xE2D3C1,
-        roughness: 0.30,
-        metalness: 0.04,
-        clearcoat: 0.52,
-        clearcoatRoughness: 0.18,
-        envMapIntensity: 1.85
+        normalScale: new THREE.Vector2(0.42, 0.42),
+        color: 0xDFCEBA,
+        roughness: 0.44,
+        metalness: 0.02,
+        clearcoat: 0.22,
+        clearcoatRoughness: 0.34,
+        envMapIntensity: 0.88
       }),
       travertine: new THREE.MeshPhysicalMaterial({
         map: this.travTex,
         normalMap: this.stoneNormal,
-        normalScale: new THREE.Vector2(0.82, 0.82),
-        color: 0xE6DAC8,
-        roughness: 0.34,
-        metalness: 0.03,
-        clearcoat: 0.28,
-        clearcoatRoughness: 0.26,
-        envMapIntensity: 1.28
+        normalScale: new THREE.Vector2(0.68, 0.68),
+        color: 0xEAE0D0,
+        roughness: 0.42,
+        metalness: 0.02,
+        clearcoat: 0.16,
+        clearcoatRoughness: 0.32,
+        envMapIntensity: 0.96
       }),
       travertineFloor: new THREE.MeshPhysicalMaterial({
         map: this.travFloorTex,
         normalMap: this.stoneNormal,
-        normalScale: new THREE.Vector2(0.68, 0.68),
-        color: 0xE0D4C2,
-        roughness: 0.32,
-        clearcoat: 0.26,
-        clearcoatRoughness: 0.26,
-        envMapIntensity: 1.22
+        normalScale: new THREE.Vector2(0.58, 0.58),
+        color: 0xE4D8C6,
+        roughness: 0.40,
+        clearcoat: 0.16,
+        clearcoatRoughness: 0.32,
+        envMapIntensity: 0.92
       }),
       flutedOak: new THREE.MeshPhysicalMaterial({
         map: this.oakMillworkTex,
         normalMap: this.flutedNormal,
         normalScale: new THREE.Vector2(0.50, 0.50),
         color: 0xAC835B,
-        roughness: 0.42,
-        metalness: 0.04,
-        clearcoat: 0.16,
+        roughness: 0.44,
+        metalness: 0.03,
+        clearcoat: 0.14,
         clearcoatRoughness: 0.38,
-        envMapIntensity: 0.92
+        envMapIntensity: 0.84
       }),
       flutedWalnut: new THREE.MeshPhysicalMaterial({
         map: this.oakMillworkTex,
         normalMap: this.flutedNormal,
         normalScale: new THREE.Vector2(0.50, 0.50),
         color: 0x452C1B,
-        roughness: 0.42,
-        metalness: 0.05,
-        clearcoat: 0.20,
+        roughness: 0.44,
+        metalness: 0.04,
+        clearcoat: 0.18,
         clearcoatRoughness: 0.34,
-        envMapIntensity: 0.95
+        envMapIntensity: 0.88
       }),
       plasterWall: new THREE.MeshPhysicalMaterial({
         map: this.plasterMaps.map,
         normalMap: this.plasterMaps.normalMap,
-        normalScale: new THREE.Vector2(0.32, 0.32),
+        normalScale: new THREE.Vector2(0.18, 0.18),
         roughnessMap: this.plasterMaps.roughnessMap,
-        color: 0xDCD0BE,
-        roughness: 0.88,
+        color: 0xEEE6D8,
+        roughness: 0.92,
         metalness: 0.0,
-        envMapIntensity: 0.42
+        envMapIntensity: 0.36
       }),
       brushedBrass: new THREE.MeshPhysicalMaterial({
         color: 0xBF894C,
@@ -477,35 +573,57 @@ export class WalkablePenthouseEngine {
       clearGlass: new THREE.MeshPhysicalMaterial({
         color: 0xD2C4B2,
         transparent: true,
-        opacity: 0.16,
-        roughness: 0.03,
-        metalness: 0.16,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.02,
-        envMapIntensity: 1.55
+        opacity: 0.11,
+        roughness: 0.09,
+        metalness: 0.12,
+        clearcoat: 0.22,
+        clearcoatRoughness: 0.14,
+        envMapIntensity: 0.95
       }),
       boucleCream: new THREE.MeshPhysicalMaterial({
         map: this.boucleMaps.map,
         normalMap: this.boucleMaps.normalMap,
-        normalScale: new THREE.Vector2(0.72, 0.72),
-        color: 0xDFD4C4,
-        roughness: 0.94,
+        normalScale: new THREE.Vector2(0.68, 0.68),
+        color: 0xEAE1D4,
+        roughness: 0.95,
         metalness: 0.0,
-        sheen: 0.58,
-        sheenRoughness: 0.68,
-        sheenColor: new THREE.Color(0xECE2D4),
-        envMapIntensity: 0.42
+        sheen: 0.65,
+        sheenRoughness: 0.66,
+        sheenColor: new THREE.Color(0xF6EFE4),
+        envMapIntensity: 0.38
       }),
       linenPillow: new THREE.MeshPhysicalMaterial({
         map: this.boucleMaps.map,
         normalMap: this.boucleMaps.normalMap,
-        normalScale: new THREE.Vector2(0.56, 0.56),
-        color: 0xBFA98E,
-        roughness: 0.92,
-        sheen: 0.52,
+        normalScale: new THREE.Vector2(0.52, 0.52),
+        color: 0xC6B298,
+        roughness: 0.93,
+        sheen: 0.54,
         sheenRoughness: 0.72,
-        sheenColor: new THREE.Color(0xE2D3BE),
-        envMapIntensity: 0.42
+        sheenColor: new THREE.Color(0xE8DAC6),
+        envMapIntensity: 0.38
+      }),
+      espressoPillow: new THREE.MeshPhysicalMaterial({
+        map: this.boucleMaps.map,
+        normalMap: this.boucleMaps.normalMap,
+        normalScale: new THREE.Vector2(0.56, 0.56),
+        color: 0x57483C,
+        roughness: 0.92,
+        sheen: 0.48,
+        sheenRoughness: 0.70,
+        sheenColor: new THREE.Color(0x8D7B6C),
+        envMapIntensity: 0.36
+      }),
+      sandPillow: new THREE.MeshPhysicalMaterial({
+        map: this.boucleMaps.map,
+        normalMap: this.boucleMaps.normalMap,
+        normalScale: new THREE.Vector2(0.48, 0.48),
+        color: 0xDED4C5,
+        roughness: 0.94,
+        sheen: 0.58,
+        sheenRoughness: 0.68,
+        sheenColor: new THREE.Color(0xF4ECE0),
+        envMapIntensity: 0.38
       }),
       cognacLeather: new THREE.MeshPhysicalMaterial({
         color: 0x6E3818,
@@ -589,10 +707,10 @@ export class WalkablePenthouseEngine {
     return m;
   }
 
-  _addShadowDecal(x, z, w, d, y = 0.004) {
+  _addShadowDecal(x, z, w, d, y = 0.004, opacity = 0.62) {
     const decal = new THREE.Mesh(
       new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: this.shadowDecalTex, transparent: true, depthWrite: false, opacity: 0.75 })
+      new THREE.MeshBasicMaterial({ map: this.shadowDecalTex, transparent: true, depthWrite: false, opacity })
     );
     decal.position.set(x, y, z);
     this.scene.add(decal);
@@ -1089,13 +1207,28 @@ export class WalkablePenthouseEngine {
     this.scene.add(hearthWall);
     this.colliders.push({ minX: -6.3, maxX: -5.4, minZ: -2.05, maxZ: 1.65 });
 
-    // Recessed Black-Steel Firebox + Live 3D Animated Flames
+    // Recessed Black-Steel Firebox + Dark-Bronze Surround Trim + Glowing Ember Bed + Live 3D Flames cleanly contained inside!
     const firebox = new THREE.Mesh(
       new THREE.BoxGeometry(0.45, 0.52, 2.1),
-      new THREE.MeshStandardMaterial({ color: 0x0C0D10, roughness: 0.7 })
+      new THREE.MeshStandardMaterial({ color: 0x0A0B0E, roughness: 0.76 })
     );
     firebox.position.set(-5.68, 0.86, -0.2);
-    this.scene.add(firebox);
+    const hearthTrimTop = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.032, 2.18), this.mats.darkBronze);
+    hearthTrimTop.position.set(-5.48, 1.125, -0.2);
+    const hearthTrimBot = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.036, 2.18), this.mats.darkBronze);
+    hearthTrimBot.position.set(-5.47, 0.595, -0.2);
+    const emberStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.034, 1.84),
+      new THREE.MeshStandardMaterial({
+        color: 0x26140C,
+        emissive: new THREE.Color(0xFF5A14),
+        emissiveIntensity: 1.25,
+        roughness: 0.88
+      })
+    );
+    emberStrip.position.set(-5.435, 0.625, -0.2);
+    this.hearthEmberMat = emberStrip.material;
+    this.scene.add(firebox, hearthTrimTop, hearthTrimBot, emberStrip);
 
     this.hearthFlames = [];
     this.fireFlameMat = new THREE.ShaderMaterial({
@@ -1110,12 +1243,13 @@ export class WalkablePenthouseEngine {
         uIntensity: { value: 1.0 }
       }
     });
-    const flameRibbonGeo = new THREE.PlaneGeometry(0.185, 0.28, 2, 6);
-    flameRibbonGeo.translate(0, 0.14, 0);
-    for (let i = 0; i < 23; i++) {
+    const flameRibbonGeo = new THREE.PlaneGeometry(0.165, 0.29, 2, 6);
+    flameRibbonGeo.translate(0, 0.145, 0);
+    // Keep all 21 flame ribbons cleanly visible in front of the black firebox back (-5.455) and well inside z=[-1.04 .. +0.64]!
+    for (let i = 0; i < 21; i++) {
       const fl = new THREE.Mesh(flameRibbonGeo, this.fireFlameMat);
-      fl.position.set(-5.36, 0.64, -1.02 + i * 0.088 + .018*Math.sin(i*7.4));
-      fl.rotation.y = Math.PI * 0.5 + (i % 2 === 0 ? 0.22 : -0.22);
+      fl.position.set(-5.425, 0.625, -1.04 + i * 0.084 + 0.012 * Math.sin(i * 7.4));
+      fl.rotation.y = Math.PI * 0.5 + (i % 2 === 0 ? 0.24 : -0.24);
       this.scene.add(fl);
       this.hearthFlames.push({ mesh: fl, phase: i * 0.9 });
     }
@@ -1175,7 +1309,7 @@ export class WalkablePenthouseEngine {
         p.copy(q).addScaledVector(n,r);
         const x=p.x/half.x,y=p.y/half.y,z=p.z/half.z;
         const crown=(1-x*x)*(1-z*z)*Math.abs(n.y)+(1-y*y)*((1-x*x)*Math.abs(n.z)+(1-z*z)*Math.abs(n.x));
-        const fold=loose ? .004*Math.sin(x*18+y*4)*Math.pow(Math.abs(y),4):0;
+        const fold = loose ? 0.0018 * Math.sin(x * 5.2 + y * 3.1) * Math.pow(Math.abs(y), 3) : 0;
         p.addScaledVector(n,crown*(loose ? .049:.021)+fold);
         pos.setXYZ(i,p.x,p.y+h/2,p.z);
         normal.setXYZ(i,n.x,n.y,n.z);
@@ -1215,17 +1349,21 @@ export class WalkablePenthouseEngine {
     armBolster.castShadow = true;
     sofaGroup.add(sb, armBolster);
 
-    // Accent oatmeal linen throw cushions nestled against sofa backrest (matches reception.jpg!)
-    const pillowGeo = cushion(0.47, 0.17, 0.45, 0.078, true);
+    // Curated mixed-tone architectural throw cushions (cream bouclé, oatmeal linen & deep espresso accent) with natural slouch!
+    const pillowStdGeo = cushion(0.48, 0.16, 0.44, 0.072, true);
+    const pillowAccentGeo = cushion(0.40, 0.14, 0.36, 0.064, true);
+    const pillowLumbarGeo = cushion(0.54, 0.15, 0.30, 0.062, true);
     [
-      [-2.95, 0.42, 1.48, 0.22, -0.18],
-      [-1.32, 0.42, 1.46, -0.25, -0.16],
-      [-0.80, 0.42, 0.92, -1.25, -0.15],
-      [-0.82, 0.42, -0.25, -1.45, -0.16]
-    ].forEach(([px, py, pz, ry, rx]) => {
-      const p = new THREE.Mesh(pillowGeo, this.mats.linenPillow);
-      p.position.set(px, py, pz);
-      p.rotation.set(-rx, ry, .11*Math.sin(px*9), 'YXZ');
+      { geo: pillowStdGeo, mat: this.mats.linenPillow,    pos: [-3.08, 0.42, 1.48], rot: [0.22, 0.28, 0.06] },
+      { geo: pillowAccentGeo, mat: this.mats.espressoPillow, pos: [-2.72, 0.41, 1.37], rot: [0.28, -0.14, -0.08] },
+      { geo: pillowLumbarGeo, mat: this.mats.sandPillow,  pos: [-2.02, 0.41, 1.46], rot: [0.20, 0.06, 0.03] },
+      { geo: pillowStdGeo, mat: this.mats.linenPillow,    pos: [-1.24, 0.42, 1.44], rot: [0.22, -0.32, -0.07] },
+      { geo: pillowAccentGeo, mat: this.mats.espressoPillow, pos: [-0.82, 0.41, 0.94], rot: [0.24, -1.24, 0.06] },
+      { geo: pillowStdGeo, mat: this.mats.sandPillow,     pos: [-0.82, 0.42, -0.18], rot: [0.20, -1.48, -0.05] }
+    ].forEach(({ geo, mat, pos, rot }) => {
+      const p = new THREE.Mesh(geo, mat);
+      p.position.set(...pos);
+      p.rotation.set(rot[0], rot[1], rot[2], 'YXZ');
       p.receiveShadow = p.castShadow = true;
       sofaGroup.add(p);
     });
@@ -1237,25 +1375,34 @@ export class WalkablePenthouseEngine {
       getActionText:() => this.seated ? 'Stand up' : 'Sit and face the fireplace',
       onInteract:() => this.toggleSeat()
     });
-    // The rug is 32 mm thick and starts 2 mm above the floor.
-    const rugSurface = rug.position.y + .032 + .002;
-    this._addShadowDecal(-2.1, 1.35, 3.95, 1.78, rugSurface);
-    this._addShadowDecal(-0.98, 0.32, 1.78, 2.84, rugSurface);
+    // Grounded soft contact AO shadows resting right above the 32 mm woven wool rug (never muddying the whole rug!)
+    const rugSurface = rug.position.y + 0.032 + 0.002;
+    this._addShadowDecal(-2.10, 1.35, 3.65, 1.42, rugSurface, 0.46);
+    this._addShadowDecal(-0.98, 0.32, 1.48, 2.52, rugSurface, 0.46);
     this.colliders.push(
       { minX: -3.75, maxX: -0.45, minZ: 0.8, maxZ: 1.95 },
       { minX: -1.55, maxX: -0.42, minZ: -0.7, maxZ: 1.35 }
     );
 
-    // Sculpted Rounded-Corner Thick Honed Travertine Coffee Table + Art Books & Ceramics (matches reception.jpg!)
-    const tableTop = new THREE.Mesh(makeRoundedSlabGeo(1.42, 0.98, 0.085, 0.24, 0.018), this.mats.travertine);
+    // Sculpted Dual-Tier Travertine & Smoked-Walnut Pebble Coffee Tables + Ceramic Vessels & Art Books
+    const tableTop = new THREE.Mesh(makeRoundedSlabGeo(1.42, 0.98, 0.085, 0.28, 0.020), this.mats.travertine);
     tableTop.position.set(-2.55, 0.34, -0.05);
     tableTop.castShadow = true; tableTop.receiveShadow = true;
     const tableBase = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.34, 0.34, 28), this.mats.travertine);
     tableBase.scale.set(1.25, 1, 0.82);
     tableBase.position.set(-2.55, 0.17, -0.05);
     tableBase.castShadow = true;
-    // Sculpted ceramic amphora vase + stacked linen coffee-table art books + stoneware bowl
-    const ceramicMat = new THREE.MeshStandardMaterial({ color: 0xDDD0BE, roughness: 0.62 });
+    // Secondary organic nesting walnut-oak pebble side table (reference-reel dual-tier aesthetic)
+    const nestTop = new THREE.Mesh(makeRoundedSlabGeo(0.76, 0.66, 0.065, 0.28, 0.016), this.mats.flutedWalnut);
+    nestTop.position.set(-1.76, 0.24, -0.34);
+    nestTop.rotation.y = 0.24;
+    nestTop.castShadow = true; nestTop.receiveShadow = true;
+    const nestBase = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.24, 22), this.mats.flutedWalnut);
+    nestBase.position.set(-1.76, 0.12, -0.34);
+    nestBase.castShadow = true;
+
+    // Sculpted ceramic amphora vase + stacked linen coffee-table art books + matte stoneware bowl
+    const ceramicMat = new THREE.MeshStandardMaterial({ color: 0xE6DDD0, roughness: 0.58 });
     const vasePts = [
       new THREE.Vector2(0.06, 0), new THREE.Vector2(0.115, 0.08),
       new THREE.Vector2(0.105, 0.18), new THREE.Vector2(0.055, 0.25), new THREE.Vector2(0.065, 0.28)
@@ -1265,16 +1412,20 @@ export class WalkablePenthouseEngine {
     vase.castShadow = true;
     const book1 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.032, 0.24), new THREE.MeshStandardMaterial({ color: 0x3D352E, roughness: 0.78 }));
     book1.position.set(-2.45, 0.44, 0.08); book1.rotation.y = 0.08;
-    const book2 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.028, 0.21), new THREE.MeshStandardMaterial({ color: 0xE6DDD0, roughness: 0.82 }));
+    book1.castShadow = true;
+    const book2 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.028, 0.21), new THREE.MeshStandardMaterial({ color: 0xEAE2D6, roughness: 0.82 }));
     book2.position.set(-2.44, 0.47, 0.07); book2.rotation.y = -0.04;
+    book2.castShadow = true;
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.07, 0.06, 20), new THREE.MeshStandardMaterial({ color: 0x6B5847, roughness: 0.55 }));
     bowl.position.set(-2.12, 0.455, -0.18);
-    this.scene.add(tableTop, tableBase, vase, book1, book2, bowl);
-    this._addShadowDecal(-2.55, -0.05, 1.92, 1.48, rugSurface);
-    this._addShadowDecal(-2.86, -.14, .37, .32, .427);
-    this._addShadowDecal(-2.45, .08, .55, .44, .427);
-    this._addShadowDecal(-2.12, -.18, .34, .32, .427);
-    this.colliders.push({ minX: -3.28, maxX: -1.82, minZ: -0.55, maxZ: 0.45 });
+    bowl.castShadow = true;
+    this.scene.add(tableTop, tableBase, nestTop, nestBase, vase, book1, book2, bowl);
+    this._addShadowDecal(-2.55, -0.05, 1.68, 1.24, rugSurface, 0.42);
+    this._addShadowDecal(-1.76, -0.34, 0.96, 0.86, rugSurface, 0.38);
+    this._addShadowDecal(-2.86, -0.14, 0.34, 0.30, 0.427, 0.52);
+    this._addShadowDecal(-2.45, 0.08, 0.50, 0.40, 0.427, 0.48);
+    this._addShadowDecal(-2.12, -0.18, 0.32, 0.30, 0.427, 0.48);
+    this.colliders.push({ minX: -3.28, maxX: -1.42, minZ: -0.68, maxZ: 0.45 });
 
     // 3. 3-TIER SPARKLING FLUTED-CRYSTAL & BRUSHED-BRASS CHANDELIER (matches reception.jpg!)
     const chandGroup = new THREE.Group();
@@ -1399,18 +1550,25 @@ export class WalkablePenthouseEngine {
 
     const head = new THREE.Group();
     head.position.set(0, L2, 0);
-    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.20, 24, 1, true), this.mats.darkBronze);
+    const shadeOuterMat = this.mats.darkBronze.clone();
+    shadeOuterMat.side = THREE.FrontSide;
+    const shadeInnerMat = new THREE.MeshStandardMaterial({ color: 0xC89858, roughness: 0.36, metalness: 0.72, side: THREE.BackSide });
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.20, 32, 1, true), shadeOuterMat);
     shade.position.y = -0.06;
-    const shadeRim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.008, 8, 24).rotateX(Math.PI / 2), this.mats.brushedBrass);
+    const shadeInner = new THREE.Mesh(new THREE.ConeGeometry(0.176, 0.196, 32, 1, true), shadeInnerMat);
+    shadeInner.position.y = -0.06;
+    const shadeCap = new THREE.Mesh(new THREE.CircleGeometry(0.025, 16).rotateX(-Math.PI / 2), this.mats.darkBronze);
+    shadeCap.position.y = 0.04;
+    const shadeRim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.008, 10, 32).rotateX(Math.PI / 2), this.mats.brushedBrass);
     shadeRim.position.y = -0.16;
     const innerGlow = new THREE.Mesh(
-      new THREE.SphereGeometry(0.048, 12, 10),
+      new THREE.SphereGeometry(0.042, 12, 10),
       new THREE.MeshBasicMaterial({ color: 0xFFE6B4 })
     );
-    innerGlow.position.y = -0.09;
-    const lampLight = new THREE.PointLight(0xFFD694, 1.35, 6.2);
+    innerGlow.position.y = -0.08;
+    const lampLight = new THREE.PointLight(0xFFD694, 1.25, 6.2);
     lampLight.position.set(0, -0.18, 0);
-    head.add(shade, shadeRim, innerGlow, lampLight);
+    head.add(shade, shadeInner, shadeCap, shadeRim, innerGlow, lampLight);
 
     elbow.add(head);
     shoulder.add(elbow);
@@ -2141,12 +2299,50 @@ export class WalkablePenthouseEngine {
     walnutWall.position.set(4.85, this.ceilH * 0.5, 9.05);
     this.scene.add(walnutWall);
 
-    // True CubeCamera-Reflected Architectural Backlit Spa Mirror + Chamfered Vanity!
-    const mirror = new THREE.Mesh(
-      new THREE.BoxGeometry(3.1, 1.25, 0.04),
-      new THREE.MeshPhysicalMaterial({ color: 0xD8DCE2, roughness: 0.015, metalness: 0.98, clearcoat: 1.0, envMapIntensity: 1.15 })
-    );
-    mirror.position.set(4.3, 1.78, 8.96);
+    // True Planar-Reflected Architectural Backlit Spa Mirror (with lazy mipmapped cube envMap fallback & bronze bezel)!
+    this._spaMirrorUniforms = {
+      uMirrorTex: { value: null },
+      uMirrorMatrix: { value: new THREE.Matrix4() },
+      uHasMirror: { value: 0.0 }
+    };
+    const mirrorMat = new THREE.MeshPhysicalMaterial({
+      color: 0xE2E6EC,
+      roughness: 0.04,
+      metalness: 0.92,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+      envMapIntensity: 1.1
+    });
+    mirrorMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uMirrorTex = this._spaMirrorUniforms.uMirrorTex;
+      shader.uniforms.uMirrorMatrix = this._spaMirrorUniforms.uMirrorMatrix;
+      shader.uniforms.uHasMirror = this._spaMirrorUniforms.uHasMirror;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform mat4 uMirrorMatrix;\nvarying vec4 vMirrorProj;\nvarying vec3 vMirWorldPos;\nvarying vec3 vMirWorldNorm;')
+        .replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvec4 mirWp = modelMatrix * vec4(transformed, 1.0);\nvMirWorldPos = mirWp.xyz;\nvMirWorldNorm = normalize(mat3(modelMatrix) * objectNormal);\nvMirrorProj = uMirrorMatrix * mirWp;'
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D uMirrorTex;\nuniform float uHasMirror;\nvarying vec4 vMirrorProj;\nvarying vec3 vMirWorldPos;\nvarying vec3 vMirWorldNorm;')
+        .replace(
+          '#include <dithering_fragment>',
+          `if (uHasMirror > 0.5 && vMirWorldNorm.z < -0.5 && vMirrorProj.w > 0.001) {
+            vec2 mUv = clamp(vMirrorProj.xy / vMirrorProj.w, vec2(0.002), vec2(0.998));
+            vec3 refl = texture2D(uMirrorTex, mUv).rgb;
+            vec3 viewV = normalize(cameraPosition - vMirWorldPos);
+            float fres = 0.86 + 0.12 * pow(1.0 - max(0.0, dot(normalize(vMirWorldNorm), viewV)), 3.0);
+            // Low-iron architectural silvered mirror tint + subtle glass sheen
+            gl_FragColor.rgb = mix(gl_FragColor.rgb * 0.25, refl * vec3(0.96, 0.98, 0.97), fres);
+          }
+          #include <dithering_fragment>`
+        );
+    };
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(3.1, 1.25, 0.032), mirrorMat);
+    mirror.position.set(4.3, 1.78, 8.955);
+    const mirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(3.15, 1.30, 0.022), this.mats.darkBronze);
+    mirrorFrame.position.set(4.3, 1.78, 8.972);
+    this.scene.add(mirrorFrame);
     this.spaMirrorMesh = mirror;
     const haloMat = this._makeCoveMat(0.95);
     const halo = new THREE.Mesh(new THREE.BoxGeometry(3.18, 1.32, 0.02), haloMat);
@@ -2491,6 +2687,7 @@ export class WalkablePenthouseEngine {
   // =========================================================================
   teleportToRoom(roomKey, withGlide = false) {
     this.stopWalking();
+    this.hoveredInteractable = null;
     this.seated = false;
     this.eyeHeight = 1.64;
     // Magazine-grade architectural diagonal compositions showcasing full room depth + Dubai sunset panorama!
@@ -2542,51 +2739,6 @@ export class WalkablePenthouseEngine {
       ry: 8 + uz * 80,
       rotDeg: -THREE.MathUtils.radToDeg(this.yaw)
     };
-
-    // Analytical Corona Room Corner GI & Furniture Contact Ambient Occlusion (0 extra passes!)
-    const injectInteriorCoronaGI = (mat) => {
-      mat.onBeforeCompile = (shader) => {
-        shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vGiWorldPos;\nvarying vec3 vGiWorldNorm;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGiWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvGiWorldNorm = normalize(mat3(modelMatrix) * objectNormal);');
-        shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vGiWorldPos;\nvarying vec3 vGiWorldNorm;')
-          .replace(
-            '#include <aomap_fragment>',
-            `#include <aomap_fragment>
-            vec3 gp = vGiWorldPos;
-            // Floor-wall & ceiling-wall architectural corner crease occlusion
-            float aoFloor = smoothstep(0.0, 0.52, gp.y);
-            float aoCeil  = smoothstep(3.56, 3.02, gp.y);
-            float aoWest  = smoothstep(-6.12, -5.52, gp.x);
-            float aoEast  = smoothstep(8.42, 7.82, gp.x);
-            float aoMidZ  = smoothstep(0.0, 0.46, abs(gp.z - 3.80));
-            float aoBackZ = smoothstep(9.06, 8.48, gp.z);
-            float aoPartX = gp.z > 3.75 ? smoothstep(0.0, 0.44, abs(gp.x - 1.20)) : 1.0;
-
-            float wallProximity = (1.0 - aoWest) + (1.0 - aoEast) + (1.0 - aoMidZ) + (1.0 - aoBackZ) + (1.0 - aoPartX);
-            float vertProximity = (1.0 - aoFloor) + (1.0 - aoCeil);
-            float cornerCrease = clamp(1.0 - (wallProximity * 0.22 + vertProximity * 0.18 + wallProximity * vertProximity * 0.34), 0.48, 1.0);
-
-            // Kitchen island & back millwork plinth contact GI occlusion
-            float islDx = max(0.0, abs(gp.x - 5.10) - 1.66);
-            float islDz = max(0.0, abs(gp.z + 0.35) - 0.62);
-            float islAO = mix(0.56, 1.0, smoothstep(0.0, 0.42, length(vec2(islDx, islDz)) + gp.y * 1.4));
-            float millAO = (gp.x > 1.55 && gp.z < 3.75) ? mix(0.62, 1.0, smoothstep(2.96, 2.45, gp.z) + smoothstep(0.0, 0.45, gp.y)) : 1.0;
-            float totalGI_AO = cornerCrease * min(1.0, islAO) * min(1.0, millAO);
-
-            reflectedLight.indirectDiffuse *= totalGI_AO;
-            reflectedLight.indirectSpecular *= mix(0.52, 1.0, totalGI_AO);
-            // Warm Corona oak-floor bounce onto lower plaster walls
-            float bounceMask = smoothstep(1.6, 0.05, gp.y) * max(0.0, 1.0 - abs(vGiWorldNorm.y));
-            reflectedLight.indirectDiffuse += vec3(0.045, 0.028, 0.014) * bounceMask * totalGI_AO;`
-          );
-      };
-      return mat;
-    };
-    ['oakFloor', 'travertine', 'travertineFloor', 'flutedOak', 'flutedWalnut', 'plasterWall'].forEach((k) => {
-      if (this.mats[k]) injectInteriorCoronaGI(this.mats[k]);
-    });
   }
 
   setMainLights(on) {
@@ -2719,6 +2871,7 @@ export class WalkablePenthouseEngine {
 
   setDollhouseMode(on) {
     if (on && this.seated) this.toggleSeat();
+    this.hoveredInteractable = null;
     this.dollhouseMode = !!on;
     if (this.ceilingGroup) this.ceilingGroup.visible = !this.dollhouseMode;
     if (this.dollhouseMode) {
@@ -2779,18 +2932,19 @@ export class WalkablePenthouseEngine {
     const nightW = THREE.MathUtils.smoothstep(this.timeNorm, 0.76, 0.96);
 
     const dayCol = new THREE.Color(0xFFF6E8);
-    const sunsetCol = new THREE.Color(0xFFB460);
+    const sunsetCol = new THREE.Color(0xFFBC68);
     const nightCol = new THREE.Color(0x305298);
-    this.sunLight.target.position.set(-2.55,0,.12);
+    this.sunLight.target.position.set(-2.25, 0.35, 0.25);
     if (!this.sunLight.target.parent) this.scene.add(this.sunLight.target);
-    this.sunLight.position.set(1.3 + 3.2 * (this.timeNorm-.5),17,-6.2);
-    this.sunLight.color.copy(dayCol).lerp(sunsetCol, sunsetW*.58).lerp(nightCol, nightW);
-    this.sunLight.intensity = THREE.MathUtils.lerp(3.15, 0.12, nightW);
-    this.hemiLight.intensity = THREE.MathUtils.lerp(0.40, 0.18, nightW);
+    // Angle sun through the circular skylight & sculptural tree onto sofa/rug for genuine organic leaf dapple!
+    this.sunLight.position.set(-0.6 + 3.4 * (this.timeNorm - 0.5), 14.2, -9.0 + 1.8 * (this.timeNorm - 0.5));
+    this.sunLight.color.copy(dayCol).lerp(sunsetCol, sunsetW * 0.62).lerp(nightCol, nightW);
+    this.sunLight.intensity = THREE.MathUtils.lerp(2.75, 0.14, nightW);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(0.46, 0.20, nightW);
     if (this.skyPortalLight) {
-      this.skyPortalLight.intensity = THREE.MathUtils.lerp(0.52, 0.16, nightW);
+      this.skyPortalLight.intensity = THREE.MathUtils.lerp(0.44, 0.16, nightW);
     }
-    this.renderer.toneMappingExposure = THREE.MathUtils.lerp(0.86, 0.96, nightW);
+    this.renderer.toneMappingExposure = THREE.MathUtils.lerp(0.90, 0.98, nightW);
     if (this.intSunShaftMat) {
       this.intSunShaftMat.uniforms.uOpacity.value = THREE.MathUtils.lerp(0.09, 0.0, nightW);
       this.intSunShaftMat.uniforms.uColor.value.copy(dayCol).lerp(sunsetCol, sunsetW);
@@ -3348,9 +3502,10 @@ export class WalkablePenthouseEngine {
     // Volumetric FBM Fireplaces & 4K Home Cinema Projection
     if (this.fireFlameMat) this.fireFlameMat.uniforms.uTime.value = elapsed;
     this.hearthLight.intensity = this.fireplaceOn ? 2.0 + Math.sin(elapsed * 11) * 0.24 : 0;
+    if (this.hearthEmberMat) this.hearthEmberMat.emissiveIntensity = this.fireplaceOn ? 1.05 + Math.sin(elapsed * 7.5) * 0.18 : 0;
     this.hearthFlames.forEach(({mesh,phase}) => {
       mesh.visible = this.fireplaceOn;
-      mesh.scale.y = 1.05 + .19*Math.cos(phase*12) + .36*Math.sin(elapsed*5+phase*4.3) + .21*Math.sin(elapsed*9.2+phase);
+      mesh.scale.y = 0.96 + .16*Math.cos(phase*12) + .28*Math.sin(elapsed*5+phase*4.3) + .16*Math.sin(elapsed*9.2+phase);
     });
 
     this.terraceFireLight.intensity = this.terraceFireOn ? 1.7 + Math.cos(elapsed * 9.5) * 0.22 : 0;

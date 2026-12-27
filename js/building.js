@@ -11,7 +11,7 @@ let flyDownStart = 0;
 let heroRevealed = false;
 let scrollFloorProgress = 0;
 // Cinematic 3.5s High-Altitude Zoom-In Volumetric Cloud-Sea Dive straight to Burj Al Waha!
-const FLY_DOWN_DURATION = 4600;
+const FLY_DOWN_DURATION = 4200;
 const label = (n) => String(n).padStart(2, '0');
 let flight = null;
 
@@ -136,16 +136,16 @@ function isPortraitMobile() {
 }
 
 function getHeroRadius() {
-  if (isPortraitMobile()) return Math.min(176, Math.max(146, 86 * innerHeight / Math.max(1, innerWidth)));
-  return Math.min(156, Math.max(124, 78 * innerHeight / Math.max(1, innerWidth)));
+  if (isPortraitMobile()) return Math.min(182, Math.max(158, 92 * innerHeight / Math.max(1, innerWidth)));
+  return Math.min(164, Math.max(146, 86 * innerHeight / Math.max(1, innerWidth)));
 }
 
 function getHeroLookY() {
-  return isPortraitMobile() ? 32.5 : 35.0;
+  return isPortraitMobile() ? 29.5 : 33.0;
 }
 
 function getHeroFov() {
-  return isPortraitMobile() ? 44 : 36;
+  return isPortraitMobile() ? 44 : 38;
 }
 
 function setHeroRevealed(on) {
@@ -166,21 +166,21 @@ function startCloudDive() {
   setHeroRevealed(false);
   engine.autoOrbit = false;
 
-  // Start high ABOVE the sunlit 3D volumetric cloud sea (+215m altitude) looking down at the emerging copper crown!
+  // Start high ABOVE the sunlit 3D volumetric cloud sea (+185m altitude) with Burj Al Waha's copper crown emerging through parting clouds!
   const crownTop = engine.podiumH + engine.totalFloors * engine.floorH;
-  const startR = isPortraitMobile() ? 268 : 246;
+  const startR = isPortraitMobile() ? 248 : 226;
   engine.targetRadius = startR;
   engine.radius = startR;
-  engine.targetPolar = 0.74;
-  engine.polar = 0.74;
-  engine.targetAzimuth = 1.84;
-  engine.azimuth = 1.84;
-  engine.targetLookY = crownTop + 26.0;
-  engine.lookY = crownTop + 26.0;
+  engine.targetPolar = 0.78;
+  engine.polar = 0.78;
+  engine.targetAzimuth = 1.66;
+  engine.azimuth = 1.66;
+  engine.targetLookY = crownTop + 14.0;
+  engine.lookY = crownTop + 14.0;
   engine.targetLookOffset.set(0, 0, 0);
   engine.lookOffset.set(0, 0, 0);
-  engine.camera.fov = 58;
-  engine.targetFov = 58;
+  engine.camera.fov = 54;
+  engine.targetFov = 54;
   engine.camera.updateProjectionMatrix();
   engine.setCloudDiveProgress(0.0);
 }
@@ -190,8 +190,8 @@ function reset() {
   setHeroRevealed(true);
   engine.setCloudDiveProgress(1.0);
   engine.targetRadius = getHeroRadius();
-  engine.targetPolar = 1.42;
-  engine.targetAzimuth = 1.24;
+  engine.targetPolar = 1.38;
+  engine.targetAzimuth = 1.20;
   engine.targetLookY = getHeroLookY();
   engine.targetLookOffset.set(0, 0, 0);
   engine.setCameraFov(getHeroFov());
@@ -213,7 +213,7 @@ function setActiveFloor(n, frameCamera = true) {
       const blend = Math.min(1, scrollFloorProgress * 1.15);
       engine.targetLookY = heroY + (targetY - heroY) * blend;
       engine.targetRadius = getHeroRadius() - blend * 36;
-      engine.targetPolar = 1.42 + blend * 0.04;
+      engine.targetPolar = 1.38 + blend * 0.05;
     }
   }
 }
@@ -257,30 +257,31 @@ function draw(now) {
     // Smooth cinematic acceleration into clouds + silky quintic architectural deceleration onto tower!
     const e = tRaw*tRaw*(3-2*tRaw);
 
-    const startR = isPortraitMobile() ? 268 : 246;
+    const startR = isPortraitMobile() ? 248 : 226;
     const frontR = getHeroRadius();
     const crownTop = engine.podiumH + engine.totalFloors * engine.floorH;
     const heroLookY = getHeroLookY();
     const heroFov = getHeroFov();
 
     engine.targetRadius = startR + (frontR - startR) * e;
-    engine.targetPolar = 0.74 + (1.42 - 0.74) * e;
-    engine.targetAzimuth = 1.84 + (1.24 - 1.84) * e;
-    engine.targetLookY = (crownTop + 26.0) + (heroLookY - (crownTop + 26.0)) * e - Math.sin(Math.PI*e)*16;
-    engine.setCameraFov(58 + (heroFov - 58) * e);
+    engine.targetPolar = 0.78 + (1.38 - 0.78) * e;
+    engine.targetAzimuth = 1.66 + (1.20 - 1.66) * e;
+    engine.targetLookY = (crownTop + 14.0) + (heroLookY - (crownTop + 14.0)) * e;
+    engine.setCameraFov(54 + (heroFov - 54) * e);
     engine.setCloudDiveProgress(tRaw);
 
-    if (tRaw >= 0.60) setHeroRevealed(true);
+    if (tRaw >= 0.52) setHeroRevealed(true);
     if (tRaw >= 1) {
       flyDownActive = false;
       engine.setCloudDiveProgress(1.0);
+      if (visible && !navigator.connection?.saveData) setTimeout(warmResidence, 250);
     }
   } else if (!reduced && engine.hoveredFloor === null && !window.DV_TOWER_LOCKED) {
     smoothPtrX += (ptrX - smoothPtrX) * 0.05;
     smoothPtrY += (ptrY - smoothPtrY) * 0.05;
     const scrollAz = scrollFloorProgress * 0.34;
-    engine.targetAzimuth = 1.24 + scrollAz + 0.07 * Math.sin(now * 0.00018) + smoothPtrX * 0.065;
-    engine.targetPolar = 1.42 + scrollFloorProgress * 0.04 + smoothPtrY * 0.025;
+    engine.targetAzimuth = 1.20 + scrollAz + 0.07 * Math.sin(now * 0.00018) + smoothPtrX * 0.065;
+    engine.targetPolar = 1.38 + scrollFloorProgress * 0.05 + smoothPtrY * 0.025;
   }
 
   engine.update(Math.min(0.05, (now - last) / 1000 || 0.016), now / 1000);
@@ -412,7 +413,11 @@ try {
     }
   };
   resumeTower = syncPlayback;
-  const prefetch = () => { if (visible && !navigator.connection?.saveData) warmResidence(); };
+  const prefetch = () => {
+    if (!visible || navigator.connection?.saveData) return;
+    if (flyDownActive) { setTimeout(prefetch, 600); return; }
+    warmResidence();
+  };
   if (!location.hash || location.hash === '#home') setTimeout(prefetch, 900);
   const observer = new IntersectionObserver(([entry]) => {
     inView = entry.isIntersecting;

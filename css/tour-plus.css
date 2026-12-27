@@ -5,21 +5,24 @@
   top: 104px;
   z-index: 45;
   display: flex;
-  gap: 6px;
+  gap: 5px;
   align-items: center;
   flex-wrap: wrap;
-  font: 600 11px/1 "Plus Jakarta Sans", system-ui, sans-serif;
+  font: 600 10.5px/1 "Plus Jakarta Sans", system-ui, sans-serif;
 }
 #dvp-dock button {
   color: #f4ece0;
-  background: rgba(16, 14, 12, 0.78);
-  border: 1px solid rgba(235, 199, 153, 0.28);
+  background: rgba(14, 13, 12, 0.72);
+  border: 1px solid rgba(235, 199, 153, 0.24);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-radius: 100px;
-  padding: 9px 13px;
+  padding: 7px 11px;
   cursor: pointer;
   transition: transform 0.2s ease, background 0.2s, color 0.2s, border-color 0.2s;
+}
+@media (min-width: 1560px) {
+  #dvp-dock { top: 66px; }
 }
 #dvp-dock button.active {
   background: linear-gradient(135deg, #68a0ff, #2558e8);
@@ -209,10 +212,10 @@
 }
 .dvp-cta:hover { background: #3d74ff; }
 
-/* 3D Measurement Readout Banner */
+/* 3D Measurement Readout Banner — sits cleanly above bottom toolbar on desktop so it NEVER covers expanded Pro Tools! */
 #dvp-measure-bar {
   position: fixed;
-  top: 116px;
+  bottom: 72px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 48;
@@ -258,7 +261,7 @@
 @media (max-width: 900px) {
   #dvp-dock {
     top: auto;
-    bottom: calc(10px + env(safe-area-inset-bottom));
+    bottom: calc(8px + env(safe-area-inset-bottom));
     left: 10px;
     right: 10px;
     justify-content: flex-start;
@@ -266,15 +269,15 @@
     overflow-x: auto;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
-    gap: 6px;
+    gap: 5px;
     z-index: 45;
   }
   #dvp-dock::-webkit-scrollbar { display: none; }
   #dvp-dock button {
     flex-shrink: 0;
-    padding: 9px 12px;
-    min-height: 38px;
-    font-size: 11px;
+    padding: 6px 10px;
+    min-height: 32px;
+    font-size: 10px;
     white-space: nowrap;
   }
   #dvp-drawer {
@@ -291,6 +294,7 @@
   #dvp-drawer.open { transform: none; }
   #dvp-measure-bar {
     top: calc(94px + env(safe-area-inset-top));
+    bottom: auto;
     max-width: calc(100vw - 20px);
     padding: 7px 12px;
     font-size: 11px;

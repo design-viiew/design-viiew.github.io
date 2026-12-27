@@ -214,17 +214,17 @@ export class ParametricTowerEngine {
 
     const initAspect = (container.clientWidth || window.innerWidth) / Math.max(1, container.clientHeight || window.innerHeight);
     const portrait = initAspect < 0.85;
-    this.azimuth = 1.24;
-    this.targetAzimuth = 1.24;
-    this.polar = 1.42;
-    this.targetPolar = 1.42;
-    this.radius = portrait ? 166 : 132;
+    this.azimuth = 1.20;
+    this.targetAzimuth = 1.20;
+    this.polar = 1.38;
+    this.targetPolar = 1.38;
+    this.radius = portrait ? 172 : 154;
     this.targetRadius = this.radius;
-    this.lookY = portrait ? 32.5 : 35.0;
+    this.lookY = portrait ? 29.0 : 33.0;
     this.targetLookY = this.lookY;
     this.lookOffset = new THREE.Vector3(0, 0, 0);
     this.targetLookOffset = new THREE.Vector3(0, 0, 0);
-    this.targetFov = portrait ? 44 : 36;
+    this.targetFov = portrait ? 44 : 38;
     this.cloudDiveProgress = 1.0;
 
     this.clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 999);
@@ -287,7 +287,7 @@ export class ParametricTowerEngine {
     const isSmooth = savedQ === 'smooth';
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x8E7A7F, 0.00142);
+    this.scene.fog = new THREE.FogExp2(0x948E9E, 0.00078);
     this.camera = new THREE.PerspectiveCamera(this.targetFov, w / Math.max(1, h), 0.6, 1550);
 
     // antialias: false on default backbuffer because EffectComposer uses dedicated 4x WebGL2 MSAA target!
@@ -759,7 +759,7 @@ export class ParametricTowerEngine {
       const side = i % 2 === 0 ? 1 : -1;
       const az = THREE.MathUtils.lerp(1.86, 1.25, frac) + (R() - 0.5) * 0.22;
       const rad = THREE.MathUtils.lerp(185, 58, frac) + (R() - 0.5) * 22;
-      const lateral = side * (37 + R() * 34) * (1 - frac * .16);
+      const lateral = side * (46 + R() * 36) * (1 - frac * 0.12);
       const perpX = -Math.sin(az);
       const perpZ = Math.cos(az);
       const x = Math.cos(az) * rad + perpX * lateral;
@@ -821,30 +821,28 @@ export class ParametricTowerEngine {
     this.cloudDiveProgress = THREE.MathUtils.clamp(progress, 0, 1);
     const p = this.cloudDiveProgress;
 
-    // 1. Horizontal Volumetric Cloud-Sea Strata: thick golden cloud sea from above (p=0..0.55),
-    //    opening wider around Burj Al Waha and dissolving smoothly as camera emerges below cloud base!
-    const slabFade = 1.0 - THREE.MathUtils.smoothstep(p, 0.48, 0.94);
-    const clearingRadius = THREE.MathUtils.lerp(26, 182, THREE.MathUtils.smoothstep(p, 0.04, 0.77));
+    // 1. Horizontal Volumetric Cloud-Sea Strata: sunlit cumulus ocean parting cleanly along camera-to-crown sightline!
+    const slabFade = 1.0 - THREE.MathUtils.smoothstep(p, 0.42, 0.86);
+    const clearingRadius = THREE.MathUtils.lerp(46, 210, THREE.MathUtils.smoothstep(p, 0.0, 0.70));
     if (this.cloudSlabMats) {
       for (let i = 0; i < this.cloudSlabMats.length; i++) {
-        this.cloudSlabMats[i].uniforms.uOpacity.value = slabFade * 0.94;
+        this.cloudSlabMats[i].uniforms.uOpacity.value = slabFade * 0.88;
         this.cloudSlabMats[i].uniforms.uClearingR.value = clearingRadius;
       }
     }
 
-    // 2. Sculpted 3D Cumulus Cloud Volumes along descent canyon
-    const bankFade = 1.0 - THREE.MathUtils.smoothstep(p, 0.44, 0.93);
+    // 2. Sculpted 3D Cumulus Cloud Volumes framing the left/right edges of the descent corridor
+    const bankFade = 1.0 - THREE.MathUtils.smoothstep(p, 0.46, 0.90);
     if (this.cloudMats) {
       for (let i = 0; i < this.cloudMats.length; i++) {
-        this.cloudMats[i].uniforms.uOpacity.value = bankFade * 0.42;
+        this.cloudMats[i].uniforms.uOpacity.value = bankFade * 0.58;
       }
     }
 
-    // 3. Camera Cloud-Core Immersion Veil (peaks smoothly right as camera plunges through cloud deck p = 0.16..0.64!)
+    // 3. Subtle Volumetric Cloud-Core Vapor Kiss (keeps Burj Al Waha crisp & readable throughout dive!)
     if (this.vfbPass && this.vfbPass.uniforms.uCloudImmersion) {
-      const enterBell = THREE.MathUtils.smoothstep(p, 0.06, 0.30) * (1.0 - THREE.MathUtils.smoothstep(p, 0.38, 0.74));
-      const highHaze = (1.0 - THREE.MathUtils.smoothstep(p, 0.0, 0.28)) * 0.34;
-      this.vfbPass.uniforms.uCloudImmersion.value = enterBell * 0.17 + highHaze * 0.21;
+      const enterBell = THREE.MathUtils.smoothstep(p, 0.12, 0.32) * (1.0 - THREE.MathUtils.smoothstep(p, 0.36, 0.64));
+      this.vfbPass.uniforms.uCloudImmersion.value = enterBell * 0.08;
     }
 
     if (this.cloudGroup) {
@@ -894,19 +892,19 @@ export class ParametricTowerEngine {
       map: this.turfTex,
       normalMap: this.turfNormalTex,
       normalScale: new THREE.Vector2(0.24, 0.24),
-      color: 0x86A46A,
+      color: 0x6F8E4E,
       roughness: 0.92,
       metalness: 0.0,
-      envMapIntensity: 0.36
+      envMapIntensity: 0.34
     }));
     const fairwayMat = injectHorizonBlend(new THREE.MeshStandardMaterial({
       map: this.turfTex,
       normalMap: this.turfNormalTex,
       normalScale: new THREE.Vector2(0.18, 0.18),
-      color: 0xACBF84,
+      color: 0x90AD64,
       roughness: 0.86,
       metalness: 0.0,
-      envMapIntensity: 0.42
+      envMapIntensity: 0.40
     }));
 
     const segs = IS_MOBILE ? 72 : 128;
@@ -1689,12 +1687,12 @@ export class ParametricTowerEngine {
              float roomLitAmt = 0.0;
              vec3 room3DCol = evalCorona3DRoom(vWorldPosP, vWorldNormP, cameraPosition, ${roomSeedOffset.toFixed(2)}, roomLitAmt);
              // At grazing angles Low-E champagne glass reflects sky/clouds like a mirror; straight-on shows 3D room depth!
-             vec3 glassBaseTint = vec3(0.065, 0.135, 0.175);
-             diffuseColor.rgb *= mix(room3DCol * 0.65 + glassBaseTint * 0.35, glassBaseTint, fresnelGlass * 0.78);`
+             vec3 glassBaseTint = vec3(0.088, 0.118, 0.148);
+             diffuseColor.rgb *= mix(room3DCol * 0.72 + glassBaseTint * 0.28, glassBaseTint, fresnelGlass * 0.74);`
           )
           .replace(
             '#include <emissivemap_fragment>',
-            `totalEmissiveRadiance = room3DCol * uInteriorGlow * (1.0 - fresnelGlass * 0.72) * (0.35 + 0.95 * roomLitAmt);`
+            `totalEmissiveRadiance = room3DCol * uInteriorGlow * (1.0 - fresnelGlass * 0.66) * (0.40 + 0.95 * roomLitAmt);`
           );
       };
       return mat;
@@ -2699,22 +2697,26 @@ export class ParametricTowerEngine {
     this.hemiLight.intensity = THREE.MathUtils.lerp(0.94, 0.36, nightW);
     this.renderer.toneMappingExposure = THREE.MathUtils.lerp(0.98, 1.06, nightW);
 
-    const fogDay = new THREE.Color(0xB8CCE2);
-    const fogSunset = new THREE.Color(0x9E8484);
-    const fogNight = new THREE.Color(0x0D152C);
+    const fogDay = new THREE.Color(0xB8D2EC);
+    const fogSunset = new THREE.Color(0x948E9E);
+    const fogNight = new THREE.Color(0x0B1328);
+    const fogStorm = new THREE.Color(0x465268);
     this.scene.fog.color.copy(fogDay).lerp(fogSunset, sunsetW).lerp(fogNight, nightW);
-    this.scene.fog.density = THREE.MathUtils.lerp(0.00125, 0.00155, Math.max(sunsetW, nightW));
+    if (this.weather === 'rain') this.scene.fog.color.lerp(fogStorm, 0.68);
+    this.scene.fog.density = this.weather === 'rain'
+      ? 0.00138
+      : THREE.MathUtils.lerp(0.00062, 0.00084, Math.max(sunsetW, nightW));
 
     if (this.horizonRingMat) {
       const mistTint = new THREE.Color(0xDCE8F4)
-        .lerp(new THREE.Color(0xE8B896), sunsetW)
+        .lerp(new THREE.Color(0xE8BC9A), sunsetW)
         .lerp(new THREE.Color(0x111D38), nightW);
       this.horizonRingMat.color.copy(mistTint);
-      this.horizonRingMat.opacity = this.weather === 'rain' ? 0.78 : THREE.MathUtils.lerp(0.54, 0.68, sunsetW);
+      this.horizonRingMat.opacity = this.weather === 'rain' ? 0.62 : THREE.MathUtils.lerp(0.36, 0.46, sunsetW);
     }
 
     if (this.sunShaftMat) {
-      this.sunShaftMat.uniforms.uOpacity.value = THREE.MathUtils.lerp(0.11, 0.0, nightW) * (this.weather === 'rain' ? 0.0 : 1.0);
+      this.sunShaftMat.uniforms.uOpacity.value = THREE.MathUtils.lerp(0.032, 0.0, nightW) * (this.weather === 'rain' ? 0.0 : 1.0);
       this.sunShaftMat.uniforms.uColor.value.copy(dayCol).lerp(new THREE.Color(0xFFB460), sunsetW);
     }
 
@@ -2904,11 +2906,11 @@ export class ParametricTowerEngine {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
     const portrait = (w / Math.max(1, h)) < 0.85;
-    this.targetRadius = portrait ? 166 : 132;
-    this.targetPolar = 1.42;
-    this.targetLookY = portrait ? 32.5 : 35.0;
+    this.targetRadius = portrait ? 172 : 154;
+    this.targetPolar = 1.38;
+    this.targetLookY = portrait ? 29.0 : 33.0;
     this.targetLookOffset.set(0, 0, 0);
-    this.targetFov = portrait ? 44 : 36;
+    this.targetFov = portrait ? 44 : 38;
   }
 
   setAdaptiveDpr(nextDpr) {

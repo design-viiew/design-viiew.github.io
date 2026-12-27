@@ -226,5 +226,8 @@ html.in-residence #residence { opacity:1; pointer-events:auto }
 }
 @media (max-height: 550px) {
   #building header { height: 50px; }
-  .interiors-jump, .scroll-floor-hint { display: none; }
+  .interiors-jump, .scroll-floor-hint, .dv-pill-group[data-role="cam"] { display: none; }
+  .dv-tower-hero { top: 56px; }
+  .dv-tower-title { font-size: 28px; margin: 6px 0 10px; }
+  .building-foot { bottom: 10px; gap: 8px; }
 }

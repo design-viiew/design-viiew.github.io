@@ -17,3 +17,4 @@
 - [x] T012 Prepare the tracked site for the main GitHub Pages branch.
 - [x] T013 Reproduce and repair tower, navigation, touch and quote errors. Record desktop and touch results in browser-regression.md.
 - [x] T014 Open directly into the live tower, prepare the apartment during exploration, and verify the garden, walk, seating and media controls on desktop and touch layouts.
+- [x] T015 Fix 1024px PBR Sobel stride bug, upgrade spa planar/cube mirror reflection with live lighting refresh, elevate sky-garden dappled foliage, fireplace, upholstery, volumetric cloud-canyon dive, hero framing, skyline/lake realism, mobile/desktop HUD spacing, and post-dive background prewarm; verify cold performance, 3-viewport functional regression, and live GitHub Pages deployment.

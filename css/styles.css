@@ -492,14 +492,15 @@ body.clean-hud #restore-hud-btn { display: inline-flex; }
 /* On-Screen Walk Pad */
 #walk-pad {
   position: absolute;
-  bottom: 110px;
+  bottom: 70px;
   left: 24px;
   z-index: 35;
   display: grid;
-  grid-template-columns: repeat(3, 30px);
-  grid-template-rows: repeat(2, 28px);
+  grid-template-columns: repeat(3, 28px);
+  grid-template-rows: repeat(2, 26px);
   gap: 3px;
   pointer-events: auto;
+  opacity: 0.86;
 }
 .walk-key {
   display: flex;
@@ -524,29 +525,37 @@ body.clean-hud #restore-hud-btn { display: inline-flex; }
   font-weight: 600;
 }
 
-/* Interior Bottom Toolbars */
+/* Interior Bottom Toolbars — Single sleek row on desktop for unobstructed view! */
 #interior-hud .appliances {
   position: absolute;
-  bottom: 18px;
+  bottom: 16px;
   left: 24px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 4px;
   pointer-events: auto;
-  max-width: 530px;
+  max-width: min(820px, calc(100vw - 380px));
 }
+#interior-hud .appliances::-webkit-scrollbar { display: none; }
 #interior-hud .appliances .hud-btn {
-  padding: 6px 10px;
-  font-size: 10px;
+  padding: 5px 9px;
+  font-size: 9.5px;
+  flex-shrink: 0;
 }
 #interior-hud .view-tools {
   position: absolute;
-  bottom: 18px;
+  bottom: 16px;
   right: 24px;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   pointer-events: auto;
+}
+#interior-hud .view-tools .hud-btn {
+  padding: 5px 9px;
+  font-size: 9.5px;
 }
 
 .time-arc-wrap {
@@ -592,7 +601,7 @@ body.clean-hud #restore-hud-btn { display: inline-flex; }
 .radar-room:hover { fill: rgba(61, 116, 255, 0.24); stroke: #68A0FF; }
 .radar-room.active { fill: rgba(239, 200, 158, 0.34); stroke: #efc89e; stroke-width: 1.4; }
 
-@media (max-width: 1360px) {
+@media (max-width: 1520px) {
   .time-arc-wrap { display: none; }
 }
 @media (max-width: 1080px) {
@@ -696,56 +705,57 @@ body.clean-hud #restore-hud-btn { display: inline-flex; }
   #orbit-slider { width: 96px; }
   #orbit-cam-readout { display: none; }
 
-  /* INTERIOR MOBILE BOTTOM STACK (STRICT ZERO-OVERLAP GEOMETRY):
-     Row 1 (bottom: 10px..48px)   -> #dvp-dock
-     Row 2 (bottom: 56px..94px)   -> .appliances
-     Row 3 (bottom: 104px..174px) -> Left: #walk-pad | Right: .view-tools */
+  /* INTERIOR MOBILE BOTTOM STACK (COMPACT ZERO-OVERLAP GEOMETRY):
+     Row 1 (bottom: 8px..40px)   -> #dvp-dock
+     Row 2 (bottom: 46px..78px)  -> .appliances (Sit, TV, Fireplace adjacent!)
+     Row 3 (bottom: 84px..144px) -> Left: compact #walk-pad | Right: .view-tools */
   #interior-hud .appliances {
     left: 10px;
     right: 10px;
-    bottom: calc(56px + env(safe-area-inset-bottom));
+    bottom: calc(46px + env(safe-area-inset-bottom));
     max-width: none;
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
-    gap: 6px;
+    gap: 5px;
   }
-  #interior-hud .appliances .hud-btn { flex-shrink: 0; min-height: 36px; padding: 7px 11px; font-size: 10px; }
+  #interior-hud .appliances .hud-btn { flex-shrink: 0; min-height: 32px; padding: 5px 10px; font-size: 9.5px; }
   #walk-pad {
     left: 10px;
-    bottom: calc(104px + env(safe-area-inset-bottom));
-    grid-template-columns: repeat(3, 34px);
-    grid-template-rows: repeat(2, 32px);
-    gap: 4px;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    grid-template-columns: repeat(3, 30px);
+    grid-template-rows: repeat(2, 28px);
+    gap: 3px;
+    opacity: 0.78;
   }
   #interior-hud .view-tools {
     left: auto;
     right: 10px;
-    bottom: calc(104px + env(safe-area-inset-bottom));
-    max-width: calc(100vw - 134px);
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 122px);
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
-    gap: 5px;
+    gap: 4px;
   }
   #interior-hud .view-tools .hud-btn {
     flex-shrink: 0;
-    min-height: 36px;
-    min-width: 36px;
+    min-height: 32px;
+    min-width: 32px;
     justify-content: center;
-    padding: 7px 9px;
+    padding: 5px 8px;
   }
   #interior-hud #ctrl-measure,
   #interior-hud #ctrl-share { display: none; }
 
   #walk-prompt {
-    bottom: calc(184px + env(safe-area-inset-bottom));
+    bottom: calc(152px + env(safe-area-inset-bottom));
     left: 12px;
     right: 12px;
     transform: translateY(8px);
-    padding: 9px 12px;
-    gap: 10px;
+    padding: 8px 12px;
+    gap: 9px;
   }
   #walk-prompt.visible { transform: translateY(0); }
 }

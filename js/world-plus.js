@@ -1136,8 +1136,8 @@ export function buildWorldPlus(engine, options = {}) {
 
     if (pools.length) {
       const poolMat = new THREE.MeshPhysicalMaterial({
-        color: 0x2095B8, roughness: 0.04, metalness: 0.12, clearcoat: 1.0,
-        emissive: new THREE.Color(0x0E5876), emissiveIntensity: 0.55, envMapIntensity: 2.2
+        color: 0x1D6A7C, roughness: 0.06, metalness: 0.14, clearcoat: 1.0,
+        emissive: new THREE.Color(0x0B3C4E), emissiveIntensity: 0.28, envMapIntensity: 1.8
       });
       const deckM = inst(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), sidewalkMat, pools.length);
       const poolM = inst(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), poolMat, pools.length);
@@ -1302,23 +1302,54 @@ export function buildWorldPlus(engine, options = {}) {
   // =========================================================================
   const buildStage5SkylineAndAtmosphere = () => {
     const skyGroup = new THREE.Group();
-    skyGroup.position.set(58, -0.5, -340);
+    skyGroup.position.set(58, -1.5, -395);
     world.add(skyGroup);
 
     const facadeTex = engine.cityFacadeTex || createMetropolisFacadeTexture();
     const emiTex = createSleekSkylineEmissiveTexture();
 
-    const skylineMat = new THREE.MeshStandardMaterial({
-      map: facadeTex, color: 0x8F9BB0, emissiveMap: emiTex, emissive: new THREE.Color(0xFFDDA8),
-      emissiveIntensity: 0.18, roughness: 0.28, metalness: 0.58, envMapIntensity: 1.4
-    });
+    // Soft atmospheric base-haze & aerial perspective integration so distant Downtown Dubai towers NEVER look like floating cardboard boxes!
+    const injectSkylineAtmosphere = (mat) => {
+      mat.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying float vSkyH;')
+          .replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\nvec4 skWp = modelMatrix * vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nskWp = modelMatrix * instanceMatrix * vec4(transformed, 1.0);\n#endif\nvSkyH = skWp.y;'
+          );
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying float vSkyH;')
+          .replace(
+            '#include <fog_fragment>',
+            `// Ground-level desert haze seamlessly anchors distant skyline bases into the horizon mist
+            float baseHaze = 1.0 - smoothstep(-1.0, 18.0, vSkyH);
+            float aerialMix = clamp(0.46 + baseHaze * 0.50, 0.0, 0.96);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, aerialMix);
+            #include <fog_fragment>`
+          );
+      };
+      return mat;
+    };
+
+    const skylineMat = injectSkylineAtmosphere(new THREE.MeshStandardMaterial({
+      map: facadeTex, color: 0x9AA5B8, emissiveMap: emiTex, emissive: new THREE.Color(0xFFD99A),
+      emissiveIntensity: 0.22, roughness: 0.42, metalness: 0.34, envMapIntensity: 0.95
+    }));
     dyn.skylineMat = skylineMat;
 
-    const bkMat = new THREE.MeshStandardMaterial({
-      map: facadeTex, color: 0x99A5BA, emissiveMap: emiTex, emissive: new THREE.Color(0xFFE3B4),
-      emissiveIntensity: 0.18, roughness: 0.24, metalness: 0.66, envMapIntensity: 1.6
-    });
+    const bkMat = injectSkylineAtmosphere(new THREE.MeshStandardMaterial({
+      map: facadeTex, color: 0xA8B2C4, emissiveMap: emiTex, emissive: new THREE.Color(0xFFE0A8),
+      emissiveIntensity: 0.24, roughness: 0.36, metalness: 0.42, envMapIntensity: 1.1
+    }));
     dyn.bkMat = bkMat;
+
+    // Continuous urban low-rise base horizon belt connecting all skyline towers seamlessly to the ground!
+    const urbanBelt = new THREE.Mesh(
+      new THREE.BoxGeometry(620, 12, 110),
+      injectSkylineAtmosphere(new THREE.MeshStandardMaterial({ color: 0x8F8A92, roughness: 0.92, metalness: 0.05 }))
+    );
+    urbanBelt.position.set(0, 5.0, 6);
+    skyGroup.add(urbanBelt);
 
     // Merge all 23 Burj Khalifa stepped spire tiers into 1 single draw call!
     const bkGeos = [];
@@ -1345,13 +1376,23 @@ export function buildWorldPlus(engine, options = {}) {
     dyn.bkBeacons.push(beaconMat);
     skyGroup.add(bkGroup);
 
-    const classes = [16, 24, 34, 46, 58, 72].map(h => {
-      const g = new THREE.BoxGeometry(1, 1, 1);
-      g.translate(0, 0.5, 0);
-      g.scale(6.2, h, 6.2);
-      const uv = g.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.85, uv.getY(i) * (h / 24));
-      return { g, list: [] };
+    const classes = [14, 21, 28, 37, 46, 56].map((h, ci) => {
+      const parts = [];
+      const base = new THREE.BoxGeometry(6.2, h, 6.2);
+      base.translate(0, h * 0.5, 0);
+      const uv0 = base.attributes.uv;
+      for (let i = 0; i < uv0.count; i++) uv0.setXY(i, uv0.getX(i) * 0.85, uv0.getY(i) * (h / 24));
+      parts.push(base);
+      // Add architectural stepped crowns on taller Downtown Dubai skyline silhouettes (eliminates flat cardboard boxes!)
+      if (ci >= 3) {
+        const crownH = h * 0.22;
+        const crown = new THREE.BoxGeometry(4.4, crownH, 4.4);
+        crown.translate(0, h + crownH * 0.5, 0);
+        const uv1 = crown.attributes.uv;
+        for (let i = 0; i < uv1.count; i++) uv1.setXY(i, uv1.getX(i) * 0.6, uv1.getY(i) * (crownH / 24));
+        parts.push(crown);
+      }
+      return { g: mergeTextured(parts), list: [] };
     });
     const totalTowers = Math.round(176 * Q);
     for (let i = 0; i < totalTowers; i++) {
@@ -1439,8 +1480,8 @@ export function buildWorldPlus(engine, options = {}) {
     dyn.carLights.forEach(m => m.color.setScalar(lerp(0.75, 2.1, dusk)));
     if (dyn.carBeamMat) dyn.carBeamMat.opacity = lerp(0.02, 0.56, dusk);
     dyn.villaGlass.forEach(m => { m.emissiveIntensity = lerp(0.08, 1.32, dusk); });
-    if (dyn.skylineMat) dyn.skylineMat.emissiveIntensity = lerp(0.06, 1.50, Math.max(sunset * 0.55, night));
-    if (dyn.bkMat) dyn.bkMat.emissiveIntensity = lerp(0.06, 1.35, Math.max(sunset * 0.55, night));
+    if (dyn.skylineMat) dyn.skylineMat.emissiveIntensity = lerp(0.10, 1.55, Math.max(sunset * 0.68, night));
+    if (dyn.bkMat) dyn.bkMat.emissiveIntensity = lerp(0.10, 1.48, Math.max(sunset * 0.68, night));
     if (dyn.motesMat) dyn.motesMat.opacity = lerp(0.14, 0.36, sunset) * (1 - night * 0.65);
   };
 
@@ -1493,7 +1534,7 @@ export function buildWorldPlus(engine, options = {}) {
       } catch (err) {
         console.warn('world-plus stage error:', err);
       }
-      requestAnimationFrame(step);
+      requestAnimationFrame(() => requestAnimationFrame(step));
     };
     requestAnimationFrame(step);
   } else {

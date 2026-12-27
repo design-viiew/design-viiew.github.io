@@ -4,6 +4,7 @@
    gracefully down Burj Al Waha from Floor 40 Crown to Floor 01 Arrival Podium,
    then transitions effortlessly into #rooms.
    ============================================================================ */
+#building[hidden] { display: none; }
 #home.live {
   height: 210svh;
   min-height: 1180px;

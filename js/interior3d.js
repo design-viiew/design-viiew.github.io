@@ -196,8 +196,8 @@ export class WalkablePenthouseEngine {
       antialias: false,
       powerPreference: 'high-performance'
     });
-    let savedQ = 'ultra';
-    try { if (localStorage.getItem('dv-quality') === 'smooth') savedQ = 'smooth'; } catch (_) {}
+    let savedQ = 'smooth';
+    try { if (localStorage.getItem('dv-quality') === 'ultra') savedQ = 'ultra'; } catch (_) {}
     this.qualityMode = savedQ;
     const isSmooth = savedQ === 'smooth';
     const dpr = isSmooth
@@ -2393,7 +2393,9 @@ export class WalkablePenthouseEngine {
     if (withGlide) {
       // Smooth forward cinematic glide on entry from exterior!
       const sinY = Math.sin(p.yaw), cosY = Math.cos(p.yaw);
-      this.pos.set(p.x + sinY * 0.9, this.eyeHeight + 0.14, p.z + cosY * 0.9);
+      // Keep the initial camera on the correct side of the kitchen boundary.
+      const glide = roomKey === 'reception' || roomKey === 'kitchen' ? 0.55 : 0.9;
+      this.pos.set(p.x + sinY * glide, this.eyeHeight + 0.14, p.z + cosY * glide);
       this.yaw = p.yaw - 0.08;
       this.pitch = p.pitch - 0.04;
     } else {

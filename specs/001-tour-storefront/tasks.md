@@ -15,3 +15,4 @@
 - [x] T010 Add lightweight previews, tour recovery and project directory improvements.
 - [x] T011 Retain scope through tour navigation, protect brief edits and simplify printing.
 - [x] T012 Prepare the tracked site for the main GitHub Pages branch.
+- [x] T013 Reproduce and repair tower, navigation, touch and quote errors. Record desktop and touch results in browser-regression.md.

@@ -126,6 +126,10 @@
         if (badge) badge.textContent = 'FL ' + String(fl).padStart(2, '0') + ' • +' + Math.round(11 + fl * 4.05) + 'M';
         const rfl = d.getElementById('radar-fl-lbl');
         if (rfl) rfl.textContent = 'FL ' + String(fl).padStart(2, '0');
+        const telRoom = d.getElementById('telemetry-room');
+        const telLocation = d.getElementById('telemetry-location');
+        if (telRoom) telRoom.textContent = telRoom.textContent.replace(/^FL \d+/, 'FL ' + String(fl).padStart(2, '0'));
+        if (telLocation) telLocation.textContent = telLocation.textContent.replace(/^ELEV \+\d+M/, 'ELEV +' + Math.round(11 + fl * 4.05) + 'M');
         if (DV.syncUrlHash) DV.syncUrlHash();
       }
     };
@@ -143,11 +147,24 @@
   });
 
   // Live quote calculation synced to homepage pricing URL
-  let tierIdx = 0, tierFee = 800, tierDays = 5;
+  const incoming = new URLSearchParams(location.search);
+  const tiers = [...drawer.querySelectorAll('#dvp-tier button')];
+  const initialTier = tiers.find(b => b.dataset.p === incoming.get('plan')) || tiers[0];
+  tiers.forEach(b => b.setAttribute('aria-pressed', String(b === initialTier)));
+  let tierIdx = Number(initialTier.dataset.p);
+  let tierFee = Number(initialTier.dataset.fee);
+  let tierDays = Number(initialTier.dataset.d);
+  const selectedExtras = incoming.getAll('extra');
+  drawer.querySelectorAll('.dvp-checks input').forEach(cb => {
+    cb.checked = selectedExtras.includes(cb.dataset.ei);
+  });
   const syncQuote = () => {
     let total = tierFee, days = tierDays;
     const params = new URLSearchParams();
     params.set('plan', tierIdx);
+    for (const key of ['scope-area', 'scope-rooms', 'view']) {
+      if (incoming.has(key)) params.set(key, incoming.get(key));
+    }
     drawer.querySelectorAll('.dvp-checks input').forEach(cb => {
       if (cb.checked) {
         total += parseInt(cb.dataset.fee, 10);
@@ -159,8 +176,17 @@
     d.getElementById('dvp-days').textContent = 'Approx. ' + days + ' days';
     const href = 'index.html?' + params.toString() + '#pricing';
     d.getElementById('dvp-go-quote').href = href;
-    const topQuote = d.querySelector('.top-bar a.hud-btn');
+    const topQuote = d.querySelector('a.quote-pill');
     if (topQuote) topQuote.href = href;
+    const homeLink = d.querySelector('.brand-mark');
+    if (homeLink) {
+      const home = new URL(homeLink.href);
+      for (const key of ['plan', 'extra']) {
+        home.searchParams.delete(key);
+        for (const value of params.getAll(key)) home.searchParams.append(key, value);
+      }
+      homeLink.href = home.href;
+    }
   };
   drawer.querySelectorAll('#dvp-tier button').forEach(btn => {
     btn.onclick = () => {

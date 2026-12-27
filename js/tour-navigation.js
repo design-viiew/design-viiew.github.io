@@ -12,6 +12,13 @@
       const sub = brand.querySelector('.mono');
       if (sub) sub.textContent = '← BACK TO TOWER';
       brand.title = 'Back to tower';
+      window.addEventListener('dv:state-change', event => {
+        const floor = event.detail?.activeFloor;
+        if (!Number.isInteger(floor)) return;
+        const target = new URL(brand.href);
+        target.searchParams.set('floor', floor);
+        brand.href = target.href;
+      });
     }
     brand.ariaLabel = 'Back to Design View';
   }
@@ -29,13 +36,19 @@
     loader.removeAttribute('aria-hidden');
     loader.setAttribute('role', 'status');
     const title = loader && loader.querySelector('.serif');
-    if (title) title.textContent = 'Still loading? Check your connection and WebGL 2 support.';
+    if (title) title.textContent = 'Still loading? You can open room renders below.';
     if (back) {
       back.href = preview.href;
       back.textContent = 'View room renders without 3D →';
     }
   }
   const timeout = setTimeout(offerPreview, 12000);
+  window.addEventListener('dv:tour-unavailable', () => {
+    clearTimeout(timeout);
+    offerPreview();
+    loader.querySelector('.serif').textContent = '3D is unavailable on this browser. Explore the still renders instead.';
+  });
+  document.addEventListener('webglcontextcreationerror', offerPreview, true);
   document.querySelector('script[src="js/app.js"]')?.addEventListener('error', offerPreview);
   document.addEventListener('webglcontextlost', () => {
     if (!loader.classList.contains('done')) return offerPreview();

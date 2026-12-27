@@ -7,7 +7,7 @@
 // ============================================================================
 
 import * as THREE from 'three';
-import { ParametricTowerEngine } from './tower3d.js';
+import { ParametricTowerEngine, prepareScene } from './tower3d.js';
 import { WalkablePenthouseEngine } from './interior3d.js';
 import {
   INTERIOR_QUAD_VERTEX_SHADER,
@@ -248,6 +248,12 @@ import {
           const flStr = String(spec.fl).padStart(2, '0');
           const telRoom = document.getElementById('telemetry-room');
           if (telRoom) telRoom.textContent = `FL ${flStr} • ${SCENES[currentRoom].title}`;
+          const locationLabel = document.getElementById('telemetry-location');
+          if (locationLabel) locationLabel.textContent = `ELEV +${spec.elev}M • ${SCENES[currentRoom].location}`;
+          if (intUniforms && roomTextures[currentRoom]) {
+            intUniforms.uTexCurr.value = intUniforms.uTexPrev.value = roomTextures[currentRoom];
+          }
+          syncControlsUI();
           const fireLbl = document.getElementById('ctrl-fire-label');
           if (fireLbl) fireLbl.textContent = currentRoom === 'cinema' ? 'Cinema 4K' : 'Fireplace';
           syncUrlHash();
@@ -341,6 +347,8 @@ import {
   // =========================================================================
   function enterExterior(updateUrl = true) {
     const tEng = getTower3D();
+    if (state.corona8kOverlay) setCoronaOverlay(false);
+    tEng.selectedFloor = state.activeFloor;
     state.mode = 'exterior';
     state.diving = false;
     state.corona8kOverlay = false;
@@ -379,6 +387,8 @@ import {
 
   function enterWalkableInterior(roomKey = 'reception', floorNum = 40, updateUrl = true) {
     const iEng = getInterior3D();
+    if (iEng.dollhouseMode) iEng.setDollhouseMode(false);
+    if (state.corona8kOverlay) setCoronaOverlay(false);
     state.mode = 'interior';
     state.room = roomKey;
     state.diving = false;
@@ -399,7 +409,7 @@ import {
     iEng.active = true;
     iEng.resize();
     iEng.setViewFloor(state.activeFloor);
-    iEng.teleportToRoom(roomKey, true);
+    iEng.teleportToRoom(roomKey, !matchMedia('(prefers-reduced-motion: reduce)').matches);
     interior3DContainer.classList.add('active');
     interiorWrap.classList.remove('active');
 
@@ -513,15 +523,16 @@ import {
 
   function animate(now) {
     requestAnimationFrame(animate);
-    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    const frameSeconds = Math.max(0, (now - lastTime) / 1000);
+    const dt = Math.min(frameSeconds, 0.05);
     lastTime = now;
     const t = now * 0.001;
 
     fpsFrames++;
-    fpsAccum += dt;
+    fpsAccum += frameSeconds;
     if (fpsAccum >= 0.5) {
       const el = document.getElementById('telemetry-fps');
-      if (el) el.textContent = `${Math.min(120, Math.max(30, Math.round(fpsFrames / fpsAccum)))} FPS`;
+      if (el) el.textContent = `${Math.round(fpsFrames / fpsAccum)} FPS`;
       fpsFrames = 0;
       fpsAccum = 0;
     }
@@ -947,6 +958,7 @@ import {
   window.addEventListener('keydown', (e) => {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA')) return;
     const k = e.key.toLowerCase();
+    if (k === 'enter' && e.target.closest?.('button,a')) return;
     if (k === 'h') { toggleCleanHUD(); return; }
     if (state.mode === 'exterior' && tower3D) {
       if (k === 'arrowleft' || k === 'a') { tower3D.autoOrbit = false; tower3D.targetAzimuth -= 0.25; }
@@ -1003,8 +1015,8 @@ import {
         const startT = performance.now();
         const diveDur = 3300;
         const diveStep = (now) => {
-          if (state.mode !== 'exterior' || !tower3D || tower3D.cloudDiveProgress >= 0.995) return;
-          const p = Math.min(1, (now - startT) / diveDur);
+          if (state.mode !== 'exterior' || !tower3D || tower3D.cloudDiveProgress >= 1) return;
+          const p = Math.max(0, Math.min(1, (now - startT) / diveDur));
           tower3D.setCloudDiveProgress(p);
           tower3D.setCameraFov(58 + (heroFov - 58) * p);
           if (p < 1) requestAnimationFrame(diveStep);
@@ -1039,10 +1051,22 @@ import {
     syncUrlHash,
     stackingMode: false
   };
+  try {
+    restoreDeepLink();
+  } catch (error) {
+    console.warn('The 3D tour could not start', error);
+    window.dispatchEvent(new Event('dv:tour-unavailable'));
+    return;
+  }
   window.addEventListener('hashchange', restoreDeepLink);
-  restoreDeepLink();
-  requestAnimationFrame((now) => {
-    animate(now);
-    updatePreloader(1);
+  const initial = state.mode === 'exterior' ? tower3D : interior3D;
+  updatePreloader(0.35);
+  prepareScene(initial).catch(error => console.warn('Shader warmup skipped', error)).finally(() => {
+    updatePreloader(0.85);
+    requestAnimationFrame((now) => {
+      lastTime = now;
+      animate(now);
+      updatePreloader(1);
+    });
   });
 })();

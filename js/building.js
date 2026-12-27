@@ -1,4 +1,4 @@
-import { ParametricTowerEngine } from './tower3d.js';
+import { ParametricTowerEngine, prepareScene } from './tower3d.js';
 
 const get = (id) => document.getElementById(id);
 const section = get('home'), stage = get('building'), host = get('webgl');
@@ -241,6 +241,14 @@ try {
   engine.orbitSpeed = 0;
   engine.setTimeOfDay(0.72);
   align();
+  const entryHash = location.hash;
+  let userScrolled = false;
+  const markScrolled = () => { userScrolled = true; };
+  const navigationEvents = ['wheel', 'touchmove', 'keydown'];
+  navigationEvents.forEach(name => window.addEventListener(name, markScrolled, { passive:true }));
+  await prepareScene(engine).catch(error => console.warn('Shader warmup skipped', error));
+  navigationEvents.forEach(name => window.removeEventListener(name, markScrolled));
+  align();
 
   const requested = Number(new URLSearchParams(location.search).get('floor'));
 
@@ -256,6 +264,10 @@ try {
   }
 
   engine.update(0.016, 0);
+  const anchor = get(location.hash.slice(1));
+  const atAnchor = anchor && Math.abs(anchor.getBoundingClientRect().top) < 90;
+  const previousHeight = section.offsetHeight;
+  const previousScroll = scrollY;
   section.classList.add('live');
   document.documentElement.classList.remove('loading-tower');
   document.documentElement.classList.add('dv-ready');
@@ -263,8 +275,13 @@ try {
   stage.prepend(document.querySelector('header'));
   get('webgl').setAttribute('aria-label', 'Interactive 40-storey Burj Al Waha tower');
 
-  if (location.hash && get(location.hash.slice(1))) {
-    get(location.hash.slice(1)).scrollIntoView({ behavior: 'instant' });
+  if (!location.hash && requested >= 1 && requested <= 40 && scrollY < 10) {
+    const travel = section.offsetHeight - stage.offsetHeight;
+    scrollTo({ top: travel * (40 - Math.round(requested)) / 39, behavior: 'instant' });
+  } else if (anchor && (atAnchor || previousScroll < 10 || (!userScrolled && entryHash === location.hash))) {
+    anchor.scrollIntoView({ behavior: 'instant' });
+  } else if (previousScroll >= previousHeight - 1) {
+    scrollTo({ top: previousScroll + section.offsetHeight - previousHeight, behavior: 'instant' });
   }
 
   scrollTower();

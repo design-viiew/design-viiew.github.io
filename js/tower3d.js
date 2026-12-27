@@ -178,6 +178,21 @@ export function sampleTerrainHeight(x, z) {
   return Math.max(0, (hills + 1.05) * 0.82) * mask;
 }
 
+// Compile for the same linear render target as the first composer pass.
+// Queue programs together so a cold shader cache doesn't block the page per material.
+export async function prepareScene({ renderer, scene, camera, composer }) {
+  if (!renderer.extensions.has('KHR_parallel_shader_compile')) return;
+  const previous = renderer.getRenderTarget();
+  let compiling;
+  try {
+    renderer.setRenderTarget(composer.readBuffer);
+    compiling = renderer.compileAsync(scene, camera);
+  } finally {
+    renderer.setRenderTarget(previous);
+  }
+  await compiling;
+}
+
 export class ParametricTowerEngine {
   constructor(container, callbacks = {}) {
     this.container = container;
@@ -266,8 +281,8 @@ export class ParametricTowerEngine {
   _initThree() {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
-    let savedQ = 'ultra';
-    try { if (localStorage.getItem('dv-quality') === 'smooth') savedQ = 'smooth'; } catch (_) {}
+    let savedQ = 'smooth';
+    try { if (localStorage.getItem('dv-quality') === 'ultra') savedQ = 'ultra'; } catch (_) {}
     this.qualityMode = savedQ;
     const isSmooth = savedQ === 'smooth';
 
@@ -2273,7 +2288,8 @@ export class ParametricTowerEngine {
     const bPos = bladeGeo.attributes.position;
     for (let i = 0; i < bPos.count; i++) {
       const bx = bPos.getX(i), by = bPos.getY(i), bz = bPos.getZ(i);
-      const zNorm = bz / bladeDepth; // 0 (back) -> 1 (front prow facing arrival plaza!)
+      // The rear bevel extends below zero. A fractional power there produces NaN vertices.
+      const zNorm = THREE.MathUtils.clamp(bz / bladeDepth, 0, 1);
       const prowLift = Math.pow(zNorm, 1.5) * 0.68;
       const wingFlare = 1.0 + zNorm * 0.12;
       bPos.setXYZ(i, bx * wingFlare, by + prowLift, bz);
@@ -2786,6 +2802,7 @@ export class ParametricTowerEngine {
     let pinchDist = 0;
 
     el.addEventListener('pointerdown', (e) => {
+      if (!this.active || e.button !== 0) return;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 2) {
         const [p1, p2] = [...pointers.values()];
@@ -2800,10 +2817,13 @@ export class ParametricTowerEngine {
     });
 
     window.addEventListener('pointermove', (e) => {
+      if (!this.active || (dragging && !pointers.has(e.pointerId))) return;
       if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 2) {
         const [p1, p2] = [...pointers.values()];
         const d = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+        this.autoOrbit = false;
+        this.callbacks.onManualOrbit?.();
         if (pinchDist > 0) {
           this.targetRadius = Math.max(24, Math.min(210, this.targetRadius * (pinchDist / Math.max(1, d))));
         }
@@ -2826,10 +2846,9 @@ export class ParametricTowerEngine {
     });
 
     const endPtr = (e) => {
-      pointers.delete(e.pointerId);
-      if (!dragging) return;
+      if (!pointers.delete(e.pointerId) || !dragging) return;
       dragging = false;
-      if (moved < 8) {
+      if (this.active && e.type === 'pointerup' && moved < 8) {
         const fl = this._raycastFloor(e.clientX, e.clientY, true);
         if (fl && this.callbacks.onFloorClick) this.callbacks.onFloorClick(fl);
       }

@@ -56,7 +56,7 @@
   const btnCobrowse = mkBtn('dvp-cobrowse', 'Co-Browse', 'Live Presenter Sync Link');
   const btnDossier = mkBtn('dvp-dossier', 'PDF Dossier', 'Export Snapshot & Unit Brochure');
   const btnReel = mkBtn('dvp-reel', 'Record 9:16', 'Record Vertical Reel for TikTok / IG');
-  const btnQuality = mkBtn('dvp-quality', 'Ultra', 'Switch between Ultra realism and Smooth 60 FPS');
+  const btnQuality = mkBtn('dvp-quality', 'Smooth', 'Switch between Ultra and Smooth rendering');
 
   const btnProToggle = mkBtn('dvp-pro-more', 'Pro Tools ▾', 'Expand Studio Pro Tools');
   const proSecondary = [btnArcs, btnAmbient, btnCobrowse, btnDossier, btnReel, d.getElementById('dvp-meas3d'), d.getElementById('dvp-voice')].filter(Boolean);
@@ -82,10 +82,10 @@
   btnProToggle.onclick = () => { proExpanded = !proExpanded; syncProVis(); };
 
   // ---- 0. Quality Mode Toggle (Ultra Realism vs Smooth 60 FPS)
-  let qualityMode = 'ultra';
-  try { if (localStorage.getItem('dv-quality') === 'smooth') qualityMode = 'smooth'; } catch (_) {}
+  let qualityMode = 'smooth';
+  try { if (localStorage.getItem('dv-quality') === 'ultra') qualityMode = 'ultra'; } catch (_) {}
   const syncQualityBtn = () => {
-    btnQuality.textContent = qualityMode === 'smooth' ? 'Smooth 60' : 'Ultra';
+    btnQuality.textContent = qualityMode === 'smooth' ? 'Smooth' : 'Ultra';
     btnQuality.classList.toggle('active', qualityMode === 'smooth');
   };
   syncQualityBtn();
@@ -98,7 +98,7 @@
     }
     syncQualityBtn();
     toast(qualityMode === 'smooth'
-      ? 'Smooth 60 mode — planar reflections & bloom off for max FPS'
+      ? 'Smooth mode — planar reflections & bloom off'
       : 'Ultra mode — planar reflections & bloom enabled');
   };
 
@@ -113,14 +113,16 @@
   d.body.append(laserDot);
 
   // ---- 1. Dollhouse 3D Toggle
-  let dollhouseOn = false;
+  window.addEventListener('dv:state-change', () => {
+    btnDollhouse.classList.toggle('active', !!window.DV?.interior3D?.dollhouseMode && DV.state.mode === 'interior');
+  });
   btnDollhouse.onclick = () => {
     if (!window.DV) return;
     if (DV.state.mode === 'exterior') {
       DV.enterWalkableInterior('reception', DV.state.activeFloor || 40);
     }
     const iEng = DV.getInterior3D();
-    dollhouseOn = !dollhouseOn;
+    const dollhouseOn = !iEng.dollhouseMode;
     iEng.setDollhouseMode(dollhouseOn);
     btnDollhouse.classList.toggle('active', dollhouseOn);
     broadcastState({ dollhouse: dollhouseOn });

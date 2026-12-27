@@ -42,6 +42,9 @@
 
 /* Immediate entry and low-bandwidth room previews */
 .tower-poster, #print-estimate { display:none }
+.loading-tower #building { visibility:hidden; position:absolute; inset:0 }
+.loading-tower #home { position:relative }
+html.loading-tower { scroll-behavior:auto }
 .loading-tower .tower-poster {
   display:grid; align-items:center; height:100svh; padding:0 var(--edge); color:white;
   background:linear-gradient(90deg,#090e1be6,transparent),url('../assets/burj-al-waha-720x960.webp') center 40%/cover;

@@ -28,47 +28,52 @@ export function createCoronaHDRIEnvironment(renderer, timeNorm = 0.72, opts = {}
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
-  const W = opts.width || 384;
-  const H = opts.height || 192;
+  const W = opts.width || 512;
+  const H = opts.height || 256;
   const data = new Float32Array(W * H * 4);
 
   const sunsetW = THREE.MathUtils.smoothstep(timeNorm, 0.40, 0.72) * (1 - THREE.MathUtils.smoothstep(timeNorm, 0.76, 0.95));
   const nightW = THREE.MathUtils.smoothstep(timeNorm, 0.76, 0.96);
 
-  // Align HDRI sun cleanly with hero 3/4 tower reflection angle so glass, copper & cars catch blazing glints!
+  // Align HDRI sun cleanly with hero 3/4 tower reflection angle so glass, copper & cars catch rich Corona reflections!
   const sunAz = (0.22 - timeNorm * 1.12) * Math.PI;
   const sunEl = Math.max(0.07, Math.sin((1.0 - Math.min(0.95, timeNorm)) * Math.PI * 0.88) * 0.56);
   const sx = Math.cos(sunAz) * Math.cos(sunEl);
   const sy = Math.sin(sunEl);
   const sz = Math.sin(sunAz) * Math.cos(sunEl);
 
-  // Secondary sky-bounce specular highlight lobe (gives glass facades crisp architectural multi-angle sheen)
-  const rx2 = -sx * 0.85, ry2 = 0.24, rz2 = sz * 0.9;
+  const rx2 = -sx * 0.85, ry2 = 0.28, rz2 = sz * 0.9;
   const r2Len = Math.hypot(rx2, ry2, rz2) || 1;
   const s2x = rx2 / r2Len, s2y = ry2 / r2Len, s2z = rz2 / r2Len;
 
   const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-  // Physical linear HDR radiance palettes (high dynamic contrast for Corona reflections!)
-  const zenDay   = [0.16, 0.46, 1.48], horDay   = [1.90, 2.12, 2.45], gndDay   = [0.22, 0.26, 0.16];
-  const zenDusk  = [0.14, 0.28, 0.78], midDusk  = [1.18, 0.82, 0.86], horDusk  = [3.85, 2.25, 1.24], gndDusk  = [0.13, 0.11, 0.08];
-  const zenNight = [0.015, 0.035, 0.12], horNight = [0.14, 0.24, 0.48], gndNight = [0.03, 0.028, 0.025];
+  // Corona Physical Sky + Cumulus Cloud Radiance + Warm Golf/Travertine Ground Bounce
+  const zenDay   = [0.16, 0.44, 1.38], horDay   = [1.85, 2.08, 2.38], gndDay   = [0.24, 0.28, 0.19];
+  const zenDusk  = [0.14, 0.27, 0.72], midDusk  = [1.12, 0.78, 0.84], horDusk  = [3.45, 2.05, 1.18], gndDusk  = [0.16, 0.14, 0.10];
+  const zenNight = [0.015, 0.034, 0.11], horNight = [0.13, 0.22, 0.45], gndNight = [0.03, 0.028, 0.025];
 
-  // Precompute column azimuth trig for 3x faster CPU baking
   const cosPhi = new Float32Array(W);
   const sinPhi = new Float32Array(W);
   const uArr = new Float32Array(W);
+  const skylineProf = new Float32Array(W);
   for (let x = 0; x < W; x++) {
     const u = (x + 0.5) / W;
     const phi = (u - 0.5) * Math.PI * 2;
     uArr[x] = u;
     cosPhi[x] = Math.cos(phi);
     sinPhi[x] = Math.sin(phi);
+    // Multi-frequency architectural Dubai skyline silhouette for authentic window reflections
+    const h1 = Math.max(0, Math.sin(u * 47.0 + 0.4) * Math.cos(u * 19.0));
+    const h2 = Math.pow(Math.max(0, Math.sin(u * 113.0)), 4.0) * 0.65;
+    const spire = Math.exp(-Math.pow((u - 0.34) * 55.0, 2.0)) * 1.4;
+    skylineProf[x] = 0.025 + h1 * 0.055 + h2 * 0.045 + spire * 0.11;
   }
 
   const sunVis = 1.0 - nightW * 0.95;
-  const sunCol = mix3([1.0, 0.96, 0.88], [1.05, 0.70, 0.34], sunsetW);
-  const rimCol = mix3([0.65, 0.84, 1.15], [0.55, 0.74, 1.25], Math.max(sunsetW, nightW));
+  const sunCol = mix3([1.0, 0.96, 0.88], [1.04, 0.68, 0.34], sunsetW);
+  const rimCol = mix3([0.65, 0.84, 1.15], [0.55, 0.74, 1.22], Math.max(sunsetW, nightW));
+  const cloudWarm = mix3([1.05, 1.03, 0.98], [1.28, 0.86, 0.56], sunsetW);
 
   for (let y = 0; y < H; y++) {
     const v = 1.0 - (y + 0.5) / H;
@@ -86,53 +91,68 @@ export function createCoronaHDRIEnvironment(renderer, timeNorm = 0.72, opts = {}
       const cNight = mix3(horNight, zenNight, hPow);
       baseCol = mix3(mix3(cDay, cDusk, sunsetW), cNight, nightW);
     } else {
-      const gPow = Math.pow(-dy, 0.52);
-      const cDay = mix3([horDay[0] * 0.42, horDay[1] * 0.42, horDay[2] * 0.42], gndDay, gPow);
-      const cDusk = mix3([horDusk[0] * 0.28, horDusk[1] * 0.28, horDusk[2] * 0.28], gndDusk, gPow);
+      const gPow = Math.pow(-dy, 0.48);
+      const cDay = mix3([horDay[0] * 0.44, horDay[1] * 0.44, horDay[2] * 0.42], gndDay, gPow);
+      const cDusk = mix3([horDusk[0] * 0.30, horDusk[1] * 0.29, horDusk[2] * 0.28], gndDusk, gPow);
       const cNight = mix3([horNight[0] * 0.36, horNight[1] * 0.36, horNight[2] * 0.36], gndNight, gPow);
       baseCol = mix3(mix3(cDay, cDusk, sunsetW), cNight, nightW);
     }
 
-    const inCityBand = dy > -0.04 && dy < 0.14;
-    const bandStrength = inCityBand ? Math.max(0, 1.0 - Math.abs(dy - 0.03) / 0.11) : 0;
+    const cloudElevMask = dy > 0.06 && dy < 0.68 ? Math.sin(((dy - 0.06) / 0.62) * Math.PI) : 0;
 
     for (let x = 0; x < W; x++) {
       const dx = sinT * cosPhi[x];
       const dz = sinT * sinPhi[x];
+      const u = uArr[x];
 
       let r = baseCol[0];
       let g = baseCol[1];
       let b = baseCol[2];
 
-      // Blazing HDR Solar Disc + Mie Specular Core (peaking at ~46.0 linear radiance for razor-sharp sun reflections!)
+      // Sculpted Cumulus Cloud Radiance Lobes inside HDRI (reflects real clouds on glass & car roofs!)
+      if (cloudElevMask > 0.01) {
+        const cWave = Math.sin(u * 18.84 + dy * 7.5) * 0.5 + Math.cos(u * 37.7 - dy * 11.2) * 0.32 + Math.sin(u * 75.4 + 1.3) * 0.18;
+        const cPuff = Math.max(0, cWave) * cloudElevMask * (1.0 - nightW * 0.78);
+        if (cPuff > 0.02) {
+          r = r * (1.0 - cPuff * 0.35) + cloudWarm[0] * cPuff * 1.15;
+          g = g * (1.0 - cPuff * 0.35) + cloudWarm[1] * cPuff * 1.10;
+          b = b * (1.0 - cPuff * 0.35) + cloudWarm[2] * cPuff * 1.05;
+        }
+      }
+
+      // Corona Physical Solar Core (peaking at smooth ~26.0 radiance to eliminate 1px specular aliasing!)
       const sunDot = Math.max(0, dx * sx + dy * sy + dz * sz);
-      if (sunDot > 0.2) {
-        const mie = Math.pow(sunDot, 10.0) * 2.4 * sunVis;
-        const inner = Math.pow(sunDot, 72.0) * 10.5 * sunVis;
-        const core = Math.pow(sunDot, 340.0) * 36.0 * sunVis;
+      if (sunDot > 0.18) {
+        const mie = Math.pow(sunDot, 9.0) * 2.3 * sunVis;
+        const inner = Math.pow(sunDot, 58.0) * 8.2 * sunVis;
+        const core = Math.pow(sunDot, 240.0) * 18.5 * sunVis;
         const sTot = mie + inner + core;
         r += sunCol[0] * sTot;
         g += sunCol[1] * sTot;
         b += sunCol[2] * sTot;
       }
 
-      // Cool azure-cobalt opposing sky reflection softbox for crisp architectural contrast on glass & copper!
+      // Cool azure-cobalt opposing sky softbox for sculpted bronze & chamfered edge contrast
       const skyDot = Math.max(0, dx * s2x + dy * s2y + dz * s2z);
-      if (skyDot > 0.45) {
-        const skyRim = Math.pow(skyDot, 12.0) * (1.25 - nightW * 0.65);
+      if (skyDot > 0.40) {
+        const skyRim = Math.pow(skyDot, 10.0) * (1.28 - nightW * 0.65);
         r += rimCol[0] * skyRim;
         g += rimCol[1] * skyRim;
         b += rimCol[2] * skyRim;
       }
 
-      // Horizon urban specular shimmer strip (creates realistic reflected skyline streaks on tower glass & cars)
-      if (bandStrength > 0) {
-        const u = uArr[x];
-        const sparkle = 0.45 + 0.55 * Math.sin(u * 165.0) * Math.cos(u * 53.0);
-        const boost = bandStrength * (nightW * 2.1 + sunsetW * 0.95 + 0.25) * sparkle;
-        r += boost * 1.15;
-        g += boost * 0.80;
-        b += boost * 0.46;
+      // Realistic architectural skyline silhouette & warm twilight window glints at horizon
+      const skH = skylineProf[x];
+      if (dy > -0.02 && dy < skH) {
+        const sil = 0.32 + 0.45 * (dy / skH);
+        r *= sil; g *= sil; b *= sil * 1.08;
+        const winGrid = Math.max(0, Math.sin(u * 380.0) * Math.sin(dy * 420.0));
+        if (winGrid > 0.42) {
+          const boost = (nightW * 2.2 + sunsetW * 0.95 + 0.12) * winGrid;
+          r += boost * 1.15;
+          g += boost * 0.80;
+          b += boost * 0.44;
+        }
       }
 
       const idx = (y * W + x) * 4;
@@ -309,9 +329,8 @@ export function deriveCoronaPBRMaps(image, {
       const gy = (bl + 2 * b + br) - (tl + 2 * t + tr);
       let nx = -gx * strength;
       let ny = -gy * strength;
-      let nz = 1.0;
-      const len = Math.hypot(nx, ny, nz) || 1;
-      nx /= len; ny /= len; nz /= len;
+      const invLen = 1.0 / (Math.sqrt(nx * nx + ny * ny + 1.0) || 1.0);
+      nx *= invLen; ny *= invLen; const nz = invLen;
 
       const idx = ((y << 9) | x) << 2;
       nd[idx] = Math.round((nx * 0.5 + 0.5) * 255);
@@ -320,7 +339,7 @@ export function deriveCoronaPBRMaps(image, {
       nd[idx + 3] = 255;
 
       // High-contrast tactile roughness: dark seams/pores -> matte; polished flats/veins -> satin sheen
-      const edgeRough = Math.min(1, Math.hypot(gx, gy) * 1.8);
+      const edgeRough = Math.min(1, Math.sqrt(gx * gx + gy * gy) * 1.8);
       const stretched = THREE.MathUtils.clamp(0.5 + (c - mean) * 1.85, 0, 1);
       const base = invertRoughness ? (1.0 - stretched) : stretched;
       const rv = THREE.MathUtils.clamp(roughMin + (base * 0.62 + edgeRough * 0.38) * (roughMax - roughMin), 0.06, 0.98);
@@ -1047,17 +1066,18 @@ export function createVoronoiStoneMaps() {
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      let d1 = 1e9, d2 = 1e9, bestTone = 1.0;
+      let d1Sq = 1e18, d2Sq = 1e18, bestTone = 1.0;
+      const half = size * 0.5;
       for (let s = 0; s < cells; s++) {
         let dx = Math.abs(x - seeds[s][0]);
         let dy = Math.abs(y - seeds[s][1]);
-        if (dx > size * 0.5) dx = size - dx;
-        if (dy > size * 0.5) dy = size - dy;
-        const d = Math.hypot(dx, dy);
-        if (d < d1) { d2 = d1; d1 = d; bestTone = seeds[s][2]; }
-        else if (d < d2) { d2 = d; }
+        if (dx > half) dx = size - dx;
+        if (dy > half) dy = size - dy;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < d1Sq) { d2Sq = d1Sq; d1Sq = dSq; bestTone = seeds[s][2]; }
+        else if (dSq < d2Sq) { d2Sq = dSq; }
       }
-      const edge = d2 - d1;
+      const edge = Math.sqrt(d2Sq) - Math.sqrt(d1Sq);
       const seam = THREE.MathUtils.smoothstep(edge, 1.2, 4.6);
       const micro = (Math.sin(x * 0.7 + y * 0.4) * Math.cos(y * 0.9 - x * 0.3)) * 0.04;
       const hVal = seam * 0.92 + micro;
@@ -1087,11 +1107,11 @@ export function createVoronoiStoneMaps() {
     for (let x = 0; x < size; x++) {
       const gx = (hAt(x + 1, y) - hAt(x - 1, y)) * 4.2;
       const gy = (hAt(x, y + 1) - hAt(x, y - 1)) * 4.2;
-      const len = Math.hypot(gx, gy, 1.0) || 1;
+      const invLen = 1.0 / (Math.sqrt(gx * gx + gy * gy + 1.0) || 1.0);
       const idx = ((y << 8) | x) << 2;
-      nImg.data[idx]     = Math.round(((-gx / len) * 0.5 + 0.5) * 255);
-      nImg.data[idx + 1] = Math.round(((-gy / len) * 0.5 + 0.5) * 255);
-      nImg.data[idx + 2] = Math.round(((1.0 / len) * 0.5 + 0.5) * 255);
+      nImg.data[idx]     = Math.round(((-gx * invLen) * 0.5 + 0.5) * 255);
+      nImg.data[idx + 1] = Math.round(((-gy * invLen) * 0.5 + 0.5) * 255);
+      nImg.data[idx + 2] = Math.round((invLen * 0.5 + 0.5) * 255);
       nImg.data[idx + 3] = 255;
     }
   }

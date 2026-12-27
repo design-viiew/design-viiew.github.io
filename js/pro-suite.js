@@ -58,7 +58,11 @@
   const btnReel = mkBtn('dvp-reel', 'Record 9:16', 'Record Vertical Reel for TikTok / IG');
   const btnQuality = mkBtn('dvp-quality', 'Ultra', 'Switch between Ultra realism and Smooth 60 FPS');
 
+  const btnProToggle = mkBtn('dvp-pro-more', 'Pro Tools ▾', 'Expand Studio Pro Tools');
+  const proSecondary = [btnArcs, btnAmbient, btnCobrowse, btnDossier, btnReel, d.getElementById('dvp-meas3d'), d.getElementById('dvp-voice')].filter(Boolean);
+
   dock.insertBefore(btnQuality, dock.querySelector('#dvp-share'));
+  dock.insertBefore(btnProToggle, dock.querySelector('#dvp-share'));
   dock.insertBefore(btnDossier, dock.querySelector('#dvp-share'));
   dock.insertBefore(btnReel, dock.querySelector('#dvp-share'));
   dock.insertBefore(btnAmbient, dock.querySelector('#dvp-share'));
@@ -67,6 +71,15 @@
   dock.insertBefore(btnSolar, dock.firstChild);
   dock.insertBefore(btnStack, dock.firstChild);
   dock.insertBefore(btnDollhouse, dock.firstChild);
+
+  let proExpanded = false;
+  const syncProVis = () => {
+    proSecondary.forEach(b => { b.style.display = proExpanded ? '' : 'none'; });
+    btnProToggle.textContent = proExpanded ? 'Pro Tools ▴' : 'Pro Tools ▾';
+    btnProToggle.classList.toggle('active', proExpanded);
+  };
+  syncProVis();
+  btnProToggle.onclick = () => { proExpanded = !proExpanded; syncProVis(); };
 
   // ---- 0. Quality Mode Toggle (Ultra Realism vs Smooth 60 FPS)
   let qualityMode = 'ultra';
@@ -460,11 +473,15 @@
     const u = unitSpec(fl);
     const pkg = FINISH_PACKAGES[window.DV && DV.state ? (DV.state.materialIdx || 0) : 0];
     const totalUsd = u.baseUsd + pkg.deltaUsd;
-    const canvas = (window.DV && DV.state.mode === 'interior' && DV.interior3D)
-      ? DV.interior3D.renderer.domElement
-      : (DV.tower3D && DV.tower3D.renderer.domElement);
-    if (canvas) {
-      try { d.getElementById('dos-img').src = canvas.toDataURL('image/jpeg', 0.88); } catch {}
+    const activeEng = (window.DV && DV.state.mode === 'interior' && DV.interior3D)
+      ? DV.interior3D
+      : (window.DV && DV.tower3D);
+    if (activeEng) {
+      try {
+        d.getElementById('dos-img').src = activeEng.captureSnapshotDataURL
+          ? activeEng.captureSnapshotDataURL('image/jpeg', 0.90)
+          : activeEng.renderer.domElement.toDataURL('image/jpeg', 0.88);
+      } catch {}
     }
     d.getElementById('dos-title').textContent = `Floor ${String(u.fl).padStart(2,'0')} · +${u.elev}m Residence`;
     d.getElementById('dos-grid').innerHTML =

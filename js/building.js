@@ -10,11 +10,11 @@ let flyDownActive = false;
 let flyDownStart = 0;
 let heroRevealed = false;
 let scrollFloorProgress = 0;
-const FLY_DOWN_DURATION = 2900;
+// Cinematic 3.5s High-Altitude Zoom-In Volumetric Cloud-Sea Dive straight to Burj Al Waha!
+const FLY_DOWN_DURATION = 3500;
 const label = (n) => String(n).padStart(2, '0');
 let flight = null;
 
-// Subtle desktop pointer parallax once cloud dive settles
 let ptrX = 0, ptrY = 0, smoothPtrX = 0, smoothPtrY = 0;
 
 function enter(n) {
@@ -30,7 +30,7 @@ function enter(n) {
   const rec = engine.floorRecords[n - 1];
   if (rec) engine.targetLookY = rec.yCenter;
   engine.targetPolar = 1.42;
-  engine.targetRadius = 11;
+  engine.targetRadius = 16;
   engine.setCameraFov(36);
   flight = setTimeout(() => location.assign(url), 620);
   stage.classList.add('approaching');
@@ -61,16 +61,16 @@ function isPortraitMobile() {
 }
 
 function getHeroRadius() {
-  if (isPortraitMobile()) return Math.min(124, Math.max(104, 60 * innerHeight / Math.max(1, innerWidth)));
-  return Math.min(116, Math.max(92, 58 * innerHeight / Math.max(1, innerWidth)));
+  if (isPortraitMobile()) return Math.min(176, Math.max(146, 86 * innerHeight / Math.max(1, innerWidth)));
+  return Math.min(156, Math.max(124, 78 * innerHeight / Math.max(1, innerWidth)));
 }
 
 function getHeroLookY() {
-  return isPortraitMobile() ? 22.0 : 23.8;
+  return isPortraitMobile() ? 32.5 : 35.0;
 }
 
 function getHeroFov() {
-  return isPortraitMobile() ? 45 : 38;
+  return isPortraitMobile() ? 44 : 36;
 }
 
 function setHeroRevealed(on) {
@@ -87,22 +87,25 @@ function startCloudDive() {
   }
   flyDownActive = true;
   flyDownStart = 0;
+  flyFrameCount = 0;
   setHeroRevealed(false);
   engine.autoOrbit = false;
 
+  // Start high ABOVE the sunlit 3D volumetric cloud sea (+215m altitude) looking down at the emerging copper crown!
   const crownTop = engine.podiumH + engine.totalFloors * engine.floorH;
-  engine.targetRadius = 116;
-  engine.radius = 116;
-  engine.targetPolar = 1.04;
-  engine.polar = 1.04;
-  engine.targetAzimuth = 1.74;
-  engine.azimuth = 1.74;
-  engine.targetLookY = crownTop + 2.4;
-  engine.lookY = crownTop + 2.4;
+  const startR = isPortraitMobile() ? 268 : 246;
+  engine.targetRadius = startR;
+  engine.radius = startR;
+  engine.targetPolar = 0.74;
+  engine.polar = 0.74;
+  engine.targetAzimuth = 1.84;
+  engine.azimuth = 1.84;
+  engine.targetLookY = crownTop + 26.0;
+  engine.lookY = crownTop + 26.0;
   engine.targetLookOffset.set(0, 0, 0);
   engine.lookOffset.set(0, 0, 0);
-  engine.camera.fov = 54;
-  engine.targetFov = 54;
+  engine.camera.fov = 58;
+  engine.targetFov = 58;
   engine.camera.updateProjectionMatrix();
   engine.setCloudDiveProgress(0.0);
 }
@@ -112,7 +115,7 @@ function reset() {
   setHeroRevealed(true);
   engine.setCloudDiveProgress(1.0);
   engine.targetRadius = getHeroRadius();
-  engine.targetPolar = 1.43;
+  engine.targetPolar = 1.42;
   engine.targetAzimuth = 1.24;
   engine.targetLookY = getHeroLookY();
   engine.targetLookOffset.set(0, 0, 0);
@@ -131,20 +134,15 @@ function setActiveFloor(n, frameCamera = true) {
     const rec = engine.floorRecords[floor - 1];
     if (rec) {
       const heroY = getHeroLookY();
-      const targetY = 5.6 + (rec.yCenter - engine.podiumH) * 0.78;
-      // Blend smoothly from full hero framing at top (FL 40) down to podium/fountain at bottom (FL 01)
+      const targetY = 7.4 + (rec.yCenter - engine.podiumH) * 0.78;
       const blend = Math.min(1, scrollFloorProgress * 1.15);
       engine.targetLookY = heroY + (targetY - heroY) * blend;
-      engine.targetRadius = getHeroRadius() - blend * 22;
-      engine.targetPolar = 1.43 + blend * 0.04;
+      engine.targetRadius = getHeroRadius() - blend * 36;
+      engine.targetPolar = 1.42 + blend * 0.04;
     }
   }
 }
 
-// ============================================================================
-// PURE SCROLL-DRIVEN FLOOR PROGRESSION (40 -> 01) + SMOOTH HANDOFF TO #rooms
-// No range slider, no cursor tooltip — scrolling glides gracefully down Burj Al Waha!
-// ============================================================================
 function scrollTower() {
   if (!section || !stage || !engine) return;
   const rect = section.getBoundingClientRect();
@@ -152,10 +150,7 @@ function scrollTower() {
   const travel = Math.max(1, section.offsetHeight - stageH);
   const scrolled = Math.max(0, -rect.top);
 
-  // Sticky phase (0..1): glide floors 40 -> 01 as user scrolls through #home
   scrollFloorProgress = Math.min(1, Math.max(0, scrolled / travel));
-
-  // Exit phase (0..1): after sticky stage releases and #rooms enters
   const exitProgress = Math.min(1, Math.max(0, (scrolled - travel) / stageH));
 
   if (scrollFloorProgress > 0.03 && flyDownActive) {
@@ -181,27 +176,28 @@ let flyFrameCount = 0;
 function draw(now) {
   if (!visible) return;
   if (flyDownActive && !reduced) {
-    // Wait until frame 2 renders so shader compilation never eats up the zoom-through-clouds intro!
     flyFrameCount++;
     if (flyFrameCount >= 2 && flyDownStart === 0) flyDownStart = now;
     const tRaw = flyDownStart === 0 ? 0 : Math.min(1, (now - flyDownStart) / FLY_DOWN_DURATION);
-    const e = tRaw < 0.5
-      ? 4 * tRaw * tRaw * tRaw
-      : 1 - Math.pow(-2 * tRaw + 2, 3) / 2;
+    // Smooth cinematic acceleration into clouds + silky quintic architectural deceleration onto tower!
+    const e = tRaw < 0.36
+      ? 3.85 * tRaw * tRaw * (0.72 + 0.28 * tRaw)
+      : 1 - Math.pow(1 - (tRaw - 0.36) / 0.64, 3.2) * (1 - 3.85 * 0.36 * 0.36 * 0.8208);
 
+    const startR = isPortraitMobile() ? 268 : 246;
     const frontR = getHeroRadius();
     const crownTop = engine.podiumH + engine.totalFloors * engine.floorH;
     const heroLookY = getHeroLookY();
     const heroFov = getHeroFov();
 
-    engine.targetRadius = 116 + (frontR - 116) * e;
-    engine.targetPolar = 1.04 + (1.43 - 1.04) * e;
-    engine.targetAzimuth = 1.74 + (1.24 - 1.74) * e;
-    engine.targetLookY = (crownTop + 2.4) + (heroLookY - (crownTop + 2.4)) * e;
-    engine.setCameraFov(54 + (heroFov - 54) * e);
+    engine.targetRadius = startR + (frontR - startR) * e;
+    engine.targetPolar = 0.74 + (1.42 - 0.74) * e;
+    engine.targetAzimuth = 1.84 + (1.24 - 1.84) * e;
+    engine.targetLookY = (crownTop + 26.0) + (heroLookY - (crownTop + 26.0)) * e;
+    engine.setCameraFov(58 + (heroFov - 58) * e);
     engine.setCloudDiveProgress(tRaw);
 
-    if (tRaw >= 0.52) setHeroRevealed(true);
+    if (tRaw >= 0.60) setHeroRevealed(true);
     if (tRaw >= 1) {
       flyDownActive = false;
       engine.setCloudDiveProgress(1.0);
@@ -211,7 +207,7 @@ function draw(now) {
     smoothPtrY += (ptrY - smoothPtrY) * 0.05;
     const scrollAz = scrollFloorProgress * 0.34;
     engine.targetAzimuth = 1.24 + scrollAz + 0.07 * Math.sin(now * 0.00018) + smoothPtrX * 0.065;
-    engine.targetPolar = 1.43 + scrollFloorProgress * 0.04 + smoothPtrY * 0.025;
+    engine.targetPolar = 1.42 + scrollFloorProgress * 0.04 + smoothPtrY * 0.025;
   }
 
   engine.update(Math.min(0.05, (now - last) / 1000 || 0.016), now / 1000);

@@ -122,10 +122,11 @@ const part = (g, color, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, ry = 0, sha
 };
 const box = (w, h, d, color, x, y, z, ry = 0) => part(new THREE.BoxGeometry(w, h, d), color, x, y, z, 1, 1, 1, ry);
 
-function inst(geo, mat, count, { shadow = false, receive = false } = {}) {
+function inst(geo, mat, count, { shadow = false, receive = false, dynamic = false } = {}) {
   const m = new THREE.InstancedMesh(geo, mat, Math.max(1, count));
   m.count = count;
-  m.frustumCulled = false;
+  // Keep frustum culling enabled on static instanced world batches (computed after matrix setup); only dynamic movers disable it!
+  m.frustumCulled = !dynamic;
   m.castShadow = shadow;
   m.receiveShadow = receive;
   return m;
@@ -640,15 +641,17 @@ export function buildWorldPlus(engine, options = {}) {
     const carGroups = [0, 1, 2].map((k) => {
       const geo = buildCarArchetype(k);
       const list = cars.filter(c => c.kind === k);
-      const mk = (g, m, sh, cnt = list.length) => inst(g, m, cnt, { shadow: sh });
+      // CRITICAL FIX: Moving traffic cars must NOT cast into the static cached shadowMap (eliminates frozen ghost car shadows!)
+      // They already carry smooth moving ground contact-shadow decals (blobs)!
+      const mk = (g, m, cnt = list.length) => inst(g, m, cnt, { shadow: false, dynamic: true });
       const mesh = {
-        paint: mk(geo.paint, paintMat, true),
-        glass: mk(geo.glass, carGlassMat, false),
-        trim: mk(geo.trim, tireMat, false),
-        wheels: mk(geo.singleWheel, tireMat, false, list.length * 4),
-        lights: mk(geo.lights, carLightMat, false),
-        beams: mk(beamGeo, carBeamMat, false),
-        blobs: makeBlobs(list.length)
+        paint: mk(geo.paint, paintMat),
+        glass: mk(geo.glass, carGlassMat),
+        trim: mk(geo.trim, tireMat),
+        wheels: mk(geo.singleWheel, tireMat, list.length * 4),
+        lights: mk(geo.lights, carLightMat),
+        beams: mk(beamGeo, carBeamMat),
+        blobs: inst(blobGeo, blobMat, list.length, { dynamic: true })
       };
       list.forEach((c, i) => {
         c.i = i;
@@ -711,26 +714,26 @@ export function buildWorldPlus(engine, options = {}) {
         c.wheelSpin = (c.wheelSpin - (c.route.speed * dt) / wr) % (Math.PI * 2);
       }
 
-      // Chassis transform with live Raycast Suspension heave, pitch (rotZ since car faces +X), and lateral roll (rotX)!
+      // Scale moving traffic 0.72x to match the monumental 1:1 Burj Al Waha architectural scale — ZERO per-frame Matrix4.clone() GC allocations!
+      const cScale = 0.72;
       _euler.set(c.roll, ry, c.pitch, 'YXZ');
       _q.setFromEuler(_euler);
-      const m = _m.compose(_p.set(x, 0.08 + c.suspY, z), _q, _s.set(1, 1, 1)).clone();
+      _m.compose(_p.set(x, 0.08 + c.suspY * cScale, z), _q, _s.set(cScale, cScale, cScale));
       const { mesh } = grp;
-      mesh.paint.setMatrixAt(c.i, m);
-      mesh.glass.setMatrixAt(c.i, m);
-      mesh.trim.setMatrixAt(c.i, m);
-      mesh.lights.setMatrixAt(c.i, m);
-      mesh.beams.setMatrixAt(c.i, TRS(x, avgGround + 0.015, z, ry));
-      mesh.blobs.setMatrixAt(c.i, TRS(x, avgGround - 0.002, z, ry, 5.4, 1, 2.75));
+      mesh.paint.setMatrixAt(c.i, _m);
+      mesh.glass.setMatrixAt(c.i, _m);
+      mesh.trim.setMatrixAt(c.i, _m);
+      mesh.lights.setMatrixAt(c.i, _m);
+      mesh.beams.setMatrixAt(c.i, TRS(x, avgGround + 0.015, z, ry, cScale));
+      mesh.blobs.setMatrixAt(c.i, TRS(x, avgGround - 0.002, z, ry, 5.4 * cScale, 1, 2.75 * cScale));
 
-      // Place all 4 independent spinning wheels planted directly on their raycast hit heights!
       for (let wi = 0; wi < 4; wi++) {
-        const lx = wOff[wi][0], lz = wOff[wi][1];
+        const lx = wOff[wi][0] * cScale, lz = wOff[wi][1] * cScale;
         const wx = x + lx * cosR + lz * sinR;
         const wz = z - lx * sinR + lz * cosR;
         _euler.set(0, ry, c.wheelSpin, 'YXZ');
         _wQ.setFromEuler(_euler);
-        _wMat.compose(_p.set(wx, wH[wi] + wr, wz), _wQ, _s.set(1, 1, 1));
+        _wMat.compose(_p.set(wx, wH[wi] + wr * cScale, wz), _wQ, _s.set(cScale, cScale, cScale));
         mesh.wheels.setMatrixAt(c.i * 4 + wi, _wMat);
       }
     };
@@ -823,10 +826,11 @@ export function buildWorldPlus(engine, options = {}) {
       part(new THREE.TorusGeometry(0.05, 0.01, 6, 12, Math.PI), 0x9C754E, 0.04, -0.02, 0.02, 1, 1, 1, Math.PI * 0.5, false)
     ]);
 
-    const N = Math.round(16 * Q);
+    const N = Math.round(14 * Q);
     const pMat = new THREE.MeshPhysicalMaterial({ color: 0xFFFFFF, vertexColors: true, roughness: 0.78, sheen: 0.45, sheenRoughness: 0.68 });
     const hairMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, vertexColors: true, roughness: 0.58 });
-    const mkP = (g, m = pMat) => inst(g, m, N, { shadow: true });
+    // Moving pedestrians use dynamic contact blobs rather than static cached directional shadows (zero frozen ghost shadows!)
+    const mkP = (g, m = pMat) => inst(g, m, N, { shadow: false, dynamic: true });
 
     const torso = mkP(torsoGeo);
     const head = mkP(headGeo);
@@ -835,18 +839,17 @@ export function buildWorldPlus(engine, options = {}) {
     const thighR = mkP(thighGeo), shinR = mkP(shinGeo);
     const uArmL = mkP(uArmGeo), fArmL = mkP(fArmGeo);
     const uArmR = mkP(uArmGeo), fArmR = mkP(fArmGeo);
-    const bagM = inst(bagGeo, hairMat, N, { shadow: false });
-    const blobs = makeBlobs(N);
+    const bagM = inst(bagGeo, hairMat, N, { shadow: false, dynamic: true });
+    const blobs = inst(blobGeo, blobMat, N, { dynamic: true });
 
+    // Keep architectural scale figures along outer boulevards & golf paths (not crowded directly under close-up Arrival camera!)
     const segs = [
-      [-12.2, 11.8, -5.2, 12.6, 0.14],
-      [5.4, 12.4, 12.6, 11.6, 0.14],
       [-58, 29.5, -24, 27.2, 0.06],
       [24, 27.2, 64, 35.4, 0.06],
       [18, -15, 38, -11, 0.04],
       [21, -26, 33, -48, 0.04],
-      [-14.5, 32, -8.5, 38, 0.06],
-      [8.5, 38, 15.2, 31, 0.06]
+      [-18.5, 33, -10.5, 39, 0.06],
+      [10.5, 39, 18.2, 32, 0.06]
     ];
 
     const ppl = [];
@@ -856,9 +859,9 @@ export function buildWorldPlus(engine, options = {}) {
         sg,
         t: (i * 0.37 + R() * 0.25) % 1,
         dir: i % 2 === 0 ? 1 : -1,
-        v: 0.68 + R() * 0.36,
+        v: 0.56 + R() * 0.28,
         ph: R() * Math.PI * 2,
-        s: 0.92 + R() * 0.11,
+        s: (0.92 + R() * 0.10) * 0.70,
         off: (R() - 0.5) * 0.9,
         hasBag: i % 2 === 0
       });
@@ -952,17 +955,18 @@ export function buildWorldPlus(engine, options = {}) {
   // =========================================================================
   const buildStage3PalmsAndVillas = () => {
     const frondTex = createPalmFrondTexture();
+    // Warm sunlit olive-emerald palm canopy with subtle golden subsurface backscatter (prevents dark black spiky silhouettes!)
     const palmFrondMat = windMat(new THREE.MeshStandardMaterial({
       map: frondTex,
-      color: 0x56723B,
-      emissive: new THREE.Color(0x0F1C08),
-      emissiveIntensity: 0.12,
-      alphaTest: 0.24,
+      color: 0x6E8E4A,
+      emissive: new THREE.Color(0x223212),
+      emissiveIntensity: 0.26,
+      alphaTest: 0.22,
       side: THREE.DoubleSide,
-      roughness: 0.86,
+      roughness: 0.78,
       metalness: 0.0,
-      envMapIntensity: 0.16
-    }), shared, 0.20, 1.55, 8.0);
+      envMapIntensity: 0.38
+    }), shared, 0.18, 1.50, 8.0);
 
     const trunkG = new THREE.CylinderGeometry(0.15, 0.29, 6.8, 10, 12, false);
     trunkG.translate(0, 3.4, 0);
@@ -1013,11 +1017,12 @@ export function buildWorldPlus(engine, options = {}) {
     const frondsGeo = mergeTextured(fronds);
     const trunkMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 });
 
+    // Keep all shoreline palms planted firmly on dry golf banks (zero palms wading inside the lake!)
     const palmSpots = [
-      [-15.5, 29.0, 0.92], [-19.5, 21.5, 1.04], [-14.8, 12.2, 0.85], [-23.5, 31.5, 0.98],
-      [15.5, 29.0, 0.95], [19.8, 21.5, 1.02], [15.2, 12.2, 0.86], [23.8, 30.8, 0.96],
-      [25.5, -14.5, 0.92], [31.5, -22.0, 1.05], [38.0, -49.0, 0.96], [62.0, -14.0, 0.88],
-      [78.0, -24.0, 1.02], [22.0, -2.5, 0.88], [-22.5, -2.0, 0.90], [-24.0, 10.5, 0.86]
+      [-15.8, 29.0, 0.82], [-19.8, 21.5, 0.90], [-16.2, 12.6, 0.78], [-23.5, 31.5, 0.86],
+      [15.8, 29.0, 0.84], [19.8, 21.5, 0.90], [16.2, 12.6, 0.78], [23.8, 30.8, 0.86],
+      [14.5, -12.5, 0.84], [11.5, -24.0, 0.90], [28.0, -61.0, 0.86], [72.0, -6.0, 0.82],
+      [104.0, -24.0, 0.90], [22.5, -2.5, 0.80], [-22.5, -2.0, 0.82], [-24.0, 10.5, 0.78]
     ];
     [blvdEast, blvdWest, blvdSouth].forEach((curve, ci) => {
       const cnt = ci === 2 ? 12 : 10;
@@ -1093,7 +1098,7 @@ export function buildWorldPlus(engine, options = {}) {
     ];
     villaCoords.forEach(([x, z, ry], i) => {
       if (isBlocked(x, z)) return;
-      variants[i % 3].spots.push({ x, z, ry, s: 0.90 + R() * 0.24 });
+      variants[i % 3].spots.push({ x, z, ry, s: (0.90 + R() * 0.22) * 0.76 });
     });
 
     const pools = [];
@@ -1306,25 +1311,24 @@ export function buildWorldPlus(engine, options = {}) {
     });
     dyn.bkMat = bkMat;
 
-    const bkGroup = new THREE.Group();
+    // Merge all 23 Burj Khalifa stepped spire tiers into 1 single draw call!
+    const bkGeos = [];
     const tiers = [
       { r: 5.0, h: 16, y: 8 }, { r: 4.1, h: 16, y: 24 }, { r: 3.3, h: 16, y: 40 },
       { r: 2.5, h: 16, y: 56 }, { r: 1.8, h: 16, y: 72 }, { r: 1.15, h: 15, y: 87.5 },
       { r: 0.60, h: 14, y: 102 }, { r: 0.14, h: 22, y: 120 }
     ];
     tiers.forEach((t, ti) => {
-      const core = new THREE.Mesh(new THREE.CylinderGeometry(t.r * 0.85, t.r, t.h, 6), bkMat);
-      core.position.y = t.y;
-      bkGroup.add(core);
+      bkGeos.push(new THREE.CylinderGeometry(t.r * 0.85, t.r, t.h, 6).translate(0, t.y, 0));
       if (ti < 5) {
         for (let w = 0; w < 3; w++) {
           const ang = (w * 2 * Math.PI) / 3 + ti * 0.18;
-          const wing = new THREE.Mesh(new THREE.CylinderGeometry(t.r * 0.50, t.r * 0.60, t.h * 0.94, 6), bkMat);
-          wing.position.set(Math.cos(ang) * t.r * 0.72, t.y - 0.5, Math.sin(ang) * t.r * 0.72);
-          bkGroup.add(wing);
+          bkGeos.push(new THREE.CylinderGeometry(t.r * 0.50, t.r * 0.60, t.h * 0.94, 6).translate(Math.cos(ang) * t.r * 0.72, t.y - 0.5, Math.sin(ang) * t.r * 0.72));
         }
       }
     });
+    const bkGroup = new THREE.Group();
+    bkGroup.add(new THREE.Mesh(mergeTextured(bkGeos), bkMat));
     const beaconMat = new THREE.MeshBasicMaterial({ color: 0xFF3322 });
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 8), beaconMat);
     beacon.position.y = 131.5;
@@ -1400,7 +1404,7 @@ export function buildWorldPlus(engine, options = {}) {
     ]), 3));
     bg.computeVertexNormals();
     const bn = Math.round(14 * Q);
-    const bm = inst(bg, new THREE.MeshBasicMaterial({ color: 0x24201D, side: THREE.DoubleSide }), bn);
+    const bm = inst(bg, new THREE.MeshBasicMaterial({ color: 0x24201D, side: THREE.DoubleSide }), bn, { dynamic: true });
     const birds = Array.from({ length: bn }, () => ({
       r: 55 + R() * 85, h: 36 + R() * 34, sp: 0.035 + R() * 0.045, a: R() * Math.PI * 2, ph: R() * Math.PI * 2
     }));
@@ -1468,6 +1472,13 @@ export function buildWorldPlus(engine, options = {}) {
       }
       try {
         stages[idx++]();
+        // Compute tight bounding spheres on newly added static InstancedMeshes so WebGL frustum culling works at 100% accuracy!
+        world.traverse((obj) => {
+          if (obj.isInstancedMesh && obj.frustumCulled && !obj.userData._bsComputed) {
+            obj.computeBoundingSphere();
+            obj.userData._bsComputed = true;
+          }
+        });
         setTime(engine.timeNorm);
         if (engine.requestShadowUpdate) engine.requestShadowUpdate();
       } catch (err) {

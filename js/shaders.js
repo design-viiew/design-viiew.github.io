@@ -1,11 +1,13 @@
 // ============================================================================
-// DESIGN VIEW — CORONA-GRADE CUSTOM GLSL GPU SHADER SUITE
-// • Real-Time Dubai Hills Atmospheric Sky with Crisp Solar Disc & Mie Rim
-// • Volumetric 3D Billowing Cloud Bank Shader (for Zoom-Through-Clouds Intro)
-// • Reflective Golf Lake Water with Crisp Sun Glitter Path & Fresnel Sky
-// • Fountain Pool Caustics & 2.5D Depth-Parallax Interior + GPU Sobel CAD Pass
-// • Upgraded Corona VFB: CAS Micro-Sharpening, Deep Photographic Contrast &
-//   Optical Specular Sun-Glare Starburst (calibrated for Three.js AgX!)
+// DESIGN VIEW — CORONA-GRADE CUSTOM GLSL GPU SHADER SUITE (v4 ULTRA EDITION)
+// • Full-Altitude 3D Raymarched Atmospheric Sky (Interleaved Gradient Noise —
+//   ZERO pixel stippling; raymarches seamlessly from ABOVE, INSIDE & BELOW clouds!)
+// • True World-Space 3D Volumetric Cloud Stratum & Cumulus Volume Shaders
+//   for Cinematic High-Altitude Zoom-In Volumetric Cloud Dive to Burj Al Waha
+// • Physically-Accurate Pre-Tonemap Corona Highlight Compression & HDR Glare
+// • Post-Tonemap Display-Space Corona VFB (Cloud Immersion Veil, Halo-Free CAS
+//   Micro-Sharpening, Filmic Toe Contrast, Warm/Cool Split-Tone & Blue-Noise Dither)
+// • Organic Turbulent FBM Fireplace & Fire-Bowl Flame Ribbon Shaders
 // ============================================================================
 
 export const SKY_VERTEX_SHADER = /* glsl */ `
@@ -18,6 +20,7 @@ export const SKY_VERTEX_SHADER = /* glsl */ `
 `;
 
 export const SKY_FRAGMENT_SHADER = /* glsl */ `
+  precision highp float;
   uniform float uTimeNorm;   // 0.0 (07:30) -> 0.38 (13:00) -> 0.72 (17:25 Dusk) -> 1.0 (21:30 Night)
   uniform float uTime;
   uniform vec3 uSunDir;
@@ -25,6 +28,11 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
   uniform float uLightningFlash;
   uniform vec3 uLightningDir;
   varying vec3 vWorldPosition;
+
+  // Jorge Jimenez Interleaved Gradient Noise — silky smooth spatial distribution, ZERO grainy white-noise dots!
+  float ign(vec2 pixel) {
+    return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+  }
 
   float hash(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -55,121 +63,145 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
     return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
   }
 
-  // 3D Volumetric Cloud fBm (ultra-fast billow-sculpted 3 octaves — ~3x faster GPU shader, softer cumulus!)
   float fbm3(vec3 p) {
     float v = 0.0;
-    float a = 0.56;
+    float a = 0.55;
     for (int i = 0; i < 3; i++) {
-      float n = noise3D(p);
-      v += a * n;
-      p = p * 2.09 + vec3(13.1, 7.7, 5.3);
-      a *= 0.46;
+      v += a * noise3D(p);
+      p = p * 2.07 + vec3(13.1, 7.7, 5.3);
+      a *= 0.47;
     }
     return v;
   }
 
-  // Henyey-Greenstein phase function for physical forward solar scattering
   float hgPhase(float cosTheta, float g) {
     float g2 = g * g;
     return (1.0 - g2) / (4.0 * 3.14159265 * pow(max(0.001, 1.0 + g2 - 2.0 * g * cosTheta), 1.5));
   }
 
   float cloudDensity3D(vec3 p, float cover) {
-    float hFrac = clamp((p.y - 82.0) / 112.0, 0.0, 1.0);
-    // Flat cumulus condensation base, sculpted billowing dome top
-    float heightProfile = smoothstep(0.0, 0.20, hFrac) * smoothstep(1.0, 0.32, hFrac);
-    if (heightProfile < 0.005) return 0.0;
-    vec3 q = p * vec3(0.0046, 0.0108, 0.0046) + vec3(uTime * 0.014, 0.0, uTime * 0.007);
+    float hFrac = clamp((p.y - 108.0) / 138.0, 0.0, 1.0);
+    // Flat cumulus condensation base, billowing cauliflower dome top
+    float heightProfile = smoothstep(0.0, 0.18, hFrac) * smoothstep(1.0, 0.30, hFrac);
+    if (heightProfile < 0.004) return 0.0;
+    vec3 q = p * vec3(0.0034, 0.0082, 0.0034) + vec3(uTime * 0.011, 0.0, uTime * 0.005);
     float base = fbm3(q);
-    float billow = 1.0 - abs(noise3D(q * 2.15 + vec3(2.4, 0.0, 1.7)) * 2.0 - 1.0);
-    float detail = noise3D(q * 3.6 - vec3(uTime * 0.022, 0.0, 0.0));
-    float d = mix(base, base * 0.65 + billow * 0.42, 0.48) * heightProfile - (1.0 - cover) * 0.50 - detail * 0.095;
-    return max(0.0, d * 2.65);
+    float billow = 1.0 - abs(noise3D(q * 2.18 + vec3(2.4, 0.0, 1.7)) * 2.0 - 1.0);
+    float detail = noise3D(q * 3.8 - vec3(uTime * 0.018, 0.0, 0.0));
+    float d = mix(base, base * 0.62 + billow * 0.44, 0.50) * heightProfile - (1.0 - cover) * 0.48 - detail * 0.088;
+    return max(0.0, d * 2.55);
   }
 
   void main() {
     vec3 dir = normalize(vWorldPosition - cameraPosition);
-    float h = clamp(dir.y, -0.05, 1.0);
-    float hPow = pow(max(0.0, h), 0.50);
+    float h = clamp(dir.y, -0.15, 1.0);
+    float hAbove = max(0.0, h);
+    float hPow = pow(hAbove, 0.48);
 
     float morningW = 1.0 - smoothstep(0.0, 0.32, uTimeNorm);
     float dayW     = smoothstep(0.12, 0.38, uTimeNorm) * (1.0 - smoothstep(0.45, 0.68, uTimeNorm));
     float sunsetW  = smoothstep(0.42, 0.72, uTimeNorm) * (1.0 - smoothstep(0.76, 0.94, uTimeNorm));
     float nightW   = smoothstep(0.76, 0.96, uTimeNorm);
 
-    vec3 zenithMorning = vec3(0.20, 0.44, 0.78);
-    vec3 horizMorning  = vec3(0.95, 0.89, 0.82);
+    // Corona Physical Sky & Aerial Perspective Palettes
+    vec3 zenithMorning = vec3(0.18, 0.42, 0.78);
+    vec3 horizMorning  = vec3(0.94, 0.88, 0.81);
 
-    vec3 zenithDay     = vec3(0.14, 0.42, 0.82);
-    vec3 horizDay      = vec3(0.84, 0.90, 0.96);
+    vec3 zenithDay     = vec3(0.13, 0.40, 0.80);
+    vec3 horizDay      = vec3(0.82, 0.89, 0.96);
 
-    vec3 zenithSunset  = vec3(0.17, 0.31, 0.56);
-    vec3 midSunset     = vec3(0.68, 0.58, 0.66);
-    vec3 horizSunset   = vec3(0.98, 0.78, 0.60);
+    vec3 zenithSunset  = vec3(0.15, 0.28, 0.54);
+    vec3 midSunset     = vec3(0.64, 0.53, 0.63);
+    vec3 horizSunset   = vec3(0.96, 0.74, 0.54);
 
-    vec3 zenithNight   = vec3(0.015, 0.032, 0.085);
-    vec3 horizNight    = vec3(0.08, 0.13, 0.24);
+    vec3 zenithNight   = vec3(0.012, 0.028, 0.078);
+    vec3 horizNight    = vec3(0.07, 0.12, 0.23);
 
     vec3 skyMorning = mix(horizMorning, zenithMorning, hPow);
     vec3 skyDay     = mix(horizDay, zenithDay, hPow);
-    vec3 skySunset  = mix(horizSunset, mix(midSunset, zenithSunset, smoothstep(0.10, 0.58, max(0.0, h))), smoothstep(0.0, 0.26, max(0.0, h)));
+    vec3 skySunset  = mix(horizSunset, mix(midSunset, zenithSunset, smoothstep(0.10, 0.58, hAbove)), smoothstep(0.0, 0.25, hAbove));
     vec3 skyNight   = mix(horizNight, zenithNight, hPow);
 
     float wSum = max(0.001, morningW + dayW + sunsetW + nightW);
+    vec3 horizCol = (horizMorning * morningW + horizDay * dayW + horizSunset * sunsetW + horizNight * nightW) / wSum;
     vec3 col = (skyMorning * morningW + skyDay * dayW + skySunset * sunsetW + skyNight * nightW) / wSum;
 
-    // Physical solar disc + golden Mie forward scattering aura
+    // Seamless below-horizon atmospheric aerial haze (eliminates hard ground-to-sky horizon seam!)
+    if (h < 0.0) {
+      vec3 groundMist = mix(horizCol * vec3(0.76, 0.78, 0.76), vec3(0.03, 0.05, 0.10), nightW * 0.85);
+      col = mix(horizCol, groundMist, smoothstep(0.0, -0.14, h));
+    }
+
+    // Physical solar disc + Corona Mie forward-scattering aureole
     vec3 sDir = normalize(uSunDir);
     float sunAmt = max(0.0, dot(dir, sDir));
     float sunVis = (1.0 - nightW * 0.95) * (uWeather > 1.5 ? 0.14 : 1.0);
-    vec3 sunWarm = mix(vec3(1.0, 0.96, 0.88), vec3(1.0, 0.76, 0.48), sunsetW);
-    col += sunWarm * pow(sunAmt, 4.5) * 0.24 * sunVis;
-    col += sunWarm * pow(sunAmt, 36.0) * 0.48 * sunVis;
-    col += vec3(1.0, 0.97, 0.90) * smoothstep(0.9985, 0.9997, sunAmt) * 2.4 * sunVis;
+    vec3 sunWarm = mix(vec3(1.0, 0.96, 0.88), vec3(1.0, 0.74, 0.45), sunsetW);
+    col += sunWarm * pow(sunAmt, 4.2) * 0.26 * sunVis;
+    col += sunWarm * pow(sunAmt, 34.0) * 0.46 * sunVis;
+    col += vec3(1.0, 0.97, 0.90) * smoothstep(0.9984, 0.9997, sunAmt) * 2.1 * sunVis;
 
-    // TRUE 3D RAYMARCHED VOLUMETRIC CLOUDS (6 blue-noise jittered steps × 3-octave billow: ~4x faster + thicker photographic cumulus!)
-    if (dir.y > 0.025) {
-      float cover = uWeather > 1.5 ? 0.74 : (uWeather > 0.5 ? 0.60 : 0.46);
-      float tMin = (76.0 - cameraPosition.y) / max(0.04, dir.y);
-      float tMax = (188.0 - cameraPosition.y) / max(0.04, dir.y);
-      tMin = max(12.0, min(tMin, 920.0));
-      tMax = max(tMin + 14.0, min(tMax, 1180.0));
-      float dt = (tMax - tMin) / 6.0;
-      float jitter = hash(gl_FragCoord.xy) * dt;
+    // FULL-ALTITUDE 3D RAYMARCHED VOLUMETRIC CLOUDS (works from ABOVE, INSIDE, and BELOW the cloud slab!)
+    float yBot = 108.0;
+    float yTop = 246.0;
+    float tEnter = -1.0;
+    float tExit = -1.0;
+    if (abs(dir.y) > 0.004) {
+      float ta = (yBot - cameraPosition.y) / dir.y;
+      float tb = (yTop - cameraPosition.y) / dir.y;
+      tEnter = min(ta, tb);
+      tExit = max(ta, tb);
+    } else if (cameraPosition.y >= yBot && cameraPosition.y <= yTop) {
+      tEnter = 0.0;
+      tExit = 980.0;
+    }
+
+    float tMin = max(8.0, tEnter);
+    float tMax = min(1320.0, tExit);
+
+    if (tMax > tMin + 4.0 && dir.y > -0.18) {
+      float cover = uWeather > 1.5 ? 0.76 : (uWeather > 0.5 ? 0.60 : 0.47);
+      const int STEPS = 7;
+      float dt = (tMax - tMin) / float(STEPS);
+      float jitter = ign(gl_FragCoord.xy) * dt;
 
       float transmittance = 1.0;
       vec3 scattered = vec3(0.0);
-      float phase = mix(hgPhase(sunAmt, 0.60), hgPhase(sunAmt, -0.22), 0.30) * 3.8;
+      float phase = mix(hgPhase(sunAmt, 0.62), hgPhase(sunAmt, -0.24), 0.28) * 3.85;
 
-      vec3 sunCol = mix(vec3(1.12, 1.03, 0.94), vec3(1.36, 0.86, 0.52), sunsetW) * sunVis;
-      vec3 ambCol = mix(vec3(0.46, 0.56, 0.72), vec3(0.28, 0.28, 0.42), sunsetW);
+      vec3 sunCol = mix(vec3(1.10, 1.02, 0.94), vec3(1.34, 0.84, 0.50), sunsetW) * sunVis;
+      vec3 ambCol = mix(vec3(0.46, 0.57, 0.74), vec3(0.28, 0.28, 0.44), sunsetW);
       ambCol = mix(ambCol, vec3(0.04, 0.07, 0.14), nightW);
       if (uWeather > 1.5) { ambCol *= 0.52; sunCol *= 0.26; }
 
       float flashGlow = uLightningFlash * (0.55 + 1.65 * pow(max(0.0, dot(dir, normalize(uLightningDir))), 2.5));
       vec3 boltCol = vec3(0.76, 0.90, 1.48) * flashGlow;
 
-      for (int i = 0; i < 6; i++) {
-        float t = tMin + float(i) * dt + jitter;
+      for (int i = 0; i < STEPS; i++) {
+        float t = tMin + (float(i) + 0.15) * dt + jitter * 0.85;
         vec3 pos = cameraPosition + dir * t;
         float dens = cloudDensity3D(pos, cover);
-        if (dens > 0.008) {
-          float sunDens = cloudDensity3D(pos + sDir * 24.0, cover);
-          float beer = exp(-sunDens * 2.2);
-          float powder = 1.0 - exp(-dens * 3.8);
-          float hLight = smoothstep(76.0, 172.0, pos.y);
-          vec3 baseAmb = ambCol * (0.64 + 0.50 * hLight);
-          vec3 lightIn = baseAmb + sunCol * beer * (0.46 + 0.92 * powder) * (0.52 + phase) + boltCol * (0.68 + 0.62 * powder);
-          float stepExt = exp(-dens * dt * 0.038);
+        if (dens > 0.006) {
+          float sunDens = cloudDensity3D(pos + sDir * 28.0, cover);
+          float beer = exp(-sunDens * 2.15);
+          float powder = 1.0 - exp(-dens * 3.6);
+          float hLight = smoothstep(yBot, yTop - 18.0, pos.y);
+          vec3 baseAmb = ambCol * (0.62 + 0.52 * hLight);
+          vec3 lightIn = baseAmb + sunCol * beer * (0.46 + 0.90 * powder) * (0.50 + phase) + boltCol * (0.68 + 0.62 * powder);
+          float stepExt = exp(-dens * dt * 0.032);
           scattered += transmittance * (1.0 - stepExt) * lightIn;
           transmittance *= stepExt;
-          if (transmittance < 0.08) break;
+          if (transmittance < 0.06) break;
         }
       }
 
-      float horizonFade = smoothstep(0.025, 0.14, dir.y) * (uWeather > 0.5 ? 0.95 : 0.86);
-      float cloudAlpha = (1.0 - transmittance) * horizonFade;
-      col = col * (1.0 - cloudAlpha) + scattered * horizonFade;
+      float distFade = 1.0 - smoothstep(720.0, 1300.0, tMin);
+      float horizonFade = cameraPosition.y > yBot
+        ? smoothstep(-0.16, 0.06, dir.y)
+        : smoothstep(0.015, 0.13, dir.y);
+      float cloudVis = horizonFade * distFade * (uWeather > 0.5 ? 0.96 : 0.88);
+      float cloudAlpha = (1.0 - transmittance) * cloudVis;
+      col = col * (1.0 - cloudAlpha) + scattered * cloudVis;
     }
 
     // Crisp twilight/night stars
@@ -189,9 +221,143 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
 `;
 
 // ============================================================================
-// VOLUMETRIC 3D CUMULUS CLOUD SHADER (HYPER-REALISTIC BEER-LAMBERT SCATTERING)
-// Uses billow-warped 5-octave FBM + directional 2-step solar self-shadowing +
-// powder-effect internal bounce + Henyey-Greenstein golden silver-lining rim!
+// TRUE 3D WORLD-SPACE RAYMARCHED VOLUMETRIC CLOUD STRATUM (FOR CLOUD-DECK DIVE!)
+// Evaluated in true 3D world space across horizontal cloud-sea strata so camera
+// dives FROM ABOVE a sunlit cumulus ocean, punches THROUGH dense golden vapor,
+// and reveals Burj Al Waha emerging majestically through a natural vortex!
+// ============================================================================
+export const VOLUMETRIC_CLOUD_SLAB_VERTEX_SHADER = /* glsl */ `
+  varying vec3 vWorldPos;
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldPos = wp.xyz;
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+
+export const VOLUMETRIC_CLOUD_SLAB_FRAGMENT_SHADER = /* glsl */ `
+  precision highp float;
+  uniform float uTime;
+  uniform float uTimeNorm;
+  uniform float uOpacity;
+  uniform float uLayerFrac;   // 0.0 (cloud base) .. 1.0 (sunlit cloud tops)
+  uniform float uClearingR;   // architectural vortex clearing radius around tower crown
+  uniform vec3 uSunDir;
+  uniform vec3 uCameraPos;
+  varying vec3 vWorldPos;
+  varying vec2 vUv;
+
+  float hash3(vec3 p) {
+    p = fract(p * vec3(443.8975, 397.2973, 491.1871));
+    p += dot(p.zxy, p.yxz + 19.19);
+    return fract(p.x * p.y * p.z);
+  }
+
+  float noise3D(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float n000 = hash3(i);
+    float n100 = hash3(i + vec3(1.0, 0.0, 0.0));
+    float n010 = hash3(i + vec3(0.0, 1.0, 0.0));
+    float n110 = hash3(i + vec3(1.0, 1.0, 0.0));
+    float n001 = hash3(i + vec3(0.0, 0.0, 1.0));
+    float n101 = hash3(i + vec3(1.0, 0.0, 1.0));
+    float n011 = hash3(i + vec3(0.0, 1.0, 1.0));
+    float n111 = hash3(i + vec3(1.0, 1.0, 1.0));
+    return mix(
+      mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
+      mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y),
+      f.z
+    );
+  }
+
+  float cumulus3D(vec3 p) {
+    float v = 0.0;
+    float a = 0.54;
+    for (int i = 0; i < 4; i++) {
+      float n = noise3D(p);
+      float billow = 1.0 - abs(n * 2.0 - 1.0);
+      v += a * mix(n, billow, 0.44);
+      p = p * 2.08 + vec3(7.3, 3.9, 11.1);
+      a *= 0.48;
+    }
+    return v;
+  }
+
+  void main() {
+    if (uOpacity < 0.005) discard;
+
+    // Outer disc feather so cloud sea blends invisibly into distant horizon
+    float distOrigin = length(vWorldPos.xz);
+    float outerFade = 1.0 - smoothstep(320.0, 660.0, distOrigin);
+    if (outerFade < 0.005) discard;
+
+    // Organic sculpted clearing eye around Burj Al Waha's crown (expands as camera dives in!)
+    vec2 towerDelta = vWorldPos.xz - vec2(0.0, 1.5);
+    float towerDist = length(towerDelta);
+
+    vec3 samplePos = vWorldPos * vec3(0.0095, 0.016, 0.0095) + vec3(uTime * 0.022, uLayerFrac * 1.7, uTime * 0.011);
+    float nBase = cumulus3D(samplePos);
+    float nFine = noise3D(samplePos * 3.6 - vec3(uTime * 0.035, 0.0, 0.0));
+
+    // Organic noisy clearing edge (never looks like a geometric circle!)
+    float noisyEye = towerDist + (nBase - 0.5) * 26.0 + (nFine - 0.5) * 10.0;
+    float eyeMask = smoothstep(uClearingR * 0.52, uClearingR * 1.38, noisyEye);
+
+    // Vertical cumulus profile across the 6 strata slabs (dense belly, cauliflower tops)
+    float prof = mix(0.78, 1.05, sin(uLayerFrac * 3.14159265));
+    float rawDens = (nBase * 1.18 - 0.34 - nFine * 0.12) * prof * eyeMask;
+    float dens = smoothstep(0.04, 0.56, rawDens);
+    if (dens < 0.01) discard;
+
+    // Directional 3D solar self-shadowing step toward uSunDir
+    vec3 sDir = normalize(uSunDir);
+    float sunSample = cumulus3D(samplePos + sDir * 0.42);
+    float beer = exp(-max(0.0, sunSample - 0.25) * 2.65);
+    float powder = 1.0 - exp(-dens * 3.2);
+    float lit = clamp(beer * (0.45 + 0.65 * powder) * 0.68 + uLayerFrac * 0.44, 0.0, 1.0);
+
+    // Soft camera-intersection vapor dissolve (zero hard plane clipping as camera plunges through!)
+    float camDist = distance(uCameraPos, vWorldPos);
+    float camVert = abs(uCameraPos.y - vWorldPos.y);
+    float nearFade = smoothstep(3.5, 22.0, camDist) * smoothstep(1.2, 8.5, camVert + camDist * 0.18);
+
+    float alpha = pow(dens, 0.86) * uOpacity * outerFade * nearFade * 0.86;
+    if (alpha < 0.008) discard;
+
+    float sunsetW = smoothstep(0.42, 0.72, uTimeNorm) * (1.0 - smoothstep(0.76, 0.94, uTimeNorm));
+    float nightW  = smoothstep(0.76, 0.96, uTimeNorm);
+
+    vec3 viewDir = normalize(vWorldPos - uCameraPos);
+    float cosTheta = max(0.0, dot(viewDir, sDir));
+    float mieRim = pow(cosTheta, 4.5) * 0.65 + pow(cosTheta, 18.0) * 1.25;
+
+    // Corona photographic cloud palette (cool slate-sapphire cloud bellies + warm sunlit champagne/peach tops)
+    vec3 dayCol   = mix(vec3(0.46, 0.57, 0.74), vec3(1.02, 1.01, 0.98), lit);
+    vec3 duskDark = vec3(0.19, 0.24, 0.39);
+    vec3 duskMid  = vec3(0.66, 0.51, 0.56);
+    vec3 duskLit  = vec3(1.18, 0.88, 0.60);
+    vec3 duskCol  = lit < 0.5 ? mix(duskDark, duskMid, lit * 2.0) : mix(duskMid, duskLit, (lit - 0.5) * 2.0);
+    vec3 nightCol = mix(vec3(0.03, 0.055, 0.12), vec3(0.13, 0.20, 0.35), lit);
+
+    vec3 col = mix(mix(dayCol, duskCol, sunsetW), nightCol, nightW);
+
+    // Golden silver-lining along thin sunlit cloud wisps & clearing rim
+    float silverMask = smoothstep(0.92, 0.14, dens) * (0.38 + 0.62 * beer) * (1.0 - nightW * 0.92);
+    vec3 rimTint = mix(vec3(1.05, 1.00, 0.92), vec3(1.30, 0.84, 0.46), sunsetW);
+    col += rimTint * (0.20 + mieRim) * silverMask;
+
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+// ============================================================================
+// VOLUMETRIC 3D CUMULUS CLOUD BANK SHADER (3D WORLD-SPACE NOISE — NO 2D SPIN!)
+// Evaluates 3D FBM using vWorldPos mixed with soft radial envelope so orbiting
+// or diving NEVER rotates a 2D texture pattern!
 // ============================================================================
 export const CLOUD_BANK_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
@@ -215,107 +381,91 @@ export const CLOUD_BANK_FRAGMENT_SHADER = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vWorldPos;
 
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  float hash3(vec3 p) {
+    p = fract(p * vec3(443.8975, 397.2973, 491.1871));
+    p += dot(p.zxy, p.yxz + 19.19);
+    return fract(p.x * p.y * p.z);
   }
 
-  float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
+  float noise3D(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
     return mix(
-      mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
-      f.y
+      mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x),
+          mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+      mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x),
+          mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y),
+      f.z
     );
   }
 
-  // Sculpted cumulus billow FBM (sharp cauliflower puffs + fine wispy edge erosion)
-  float cumulusFbm(vec2 p) {
+  float cumulus3D(vec3 p) {
     float v = 0.0;
-    float a = 0.50;
-    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
-    for (int i = 0; i < 5; i++) {
-      float n = noise(p);
+    float a = 0.52;
+    for (int i = 0; i < 4; i++) {
+      float n = noise3D(p);
       float billow = 1.0 - abs(n * 2.0 - 1.0);
-      v += a * mix(n, billow * billow, 0.45);
-      p = rot * p * 2.08 + vec2(3.7, 7.1);
+      v += a * mix(n, billow * billow, 0.46);
+      p = p * 2.06 + vec3(3.7, 7.1, 5.3);
       a *= 0.48;
     }
     return v;
   }
 
-  float cloudDensityAt(vec2 uv, vec2 drift) {
+  float cloudDensityAt(vec2 uv, vec3 wPos) {
     vec2 p = uv * 2.0 - 1.0;
-    // Cumulus silhouette: flatter condensed base, billowing rounded cauliflower crown
-    float yBias = p.y < 0.0 ? p.y * 1.48 : p.y * 0.96;
-    float radial = length(vec2(p.x * 0.92, yBias + 0.08));
-    if (radial > 1.05) return 0.0;
+    float yBias = p.y < 0.0 ? p.y * 1.45 : p.y * 0.95;
+    float radial = length(vec2(p.x * 0.90, yBias + 0.08));
+    if (radial > 1.04) return 0.0;
 
-    float baseMask = smoothstep(1.02, 0.22, radial);
-    vec2 warp = vec2(
-      cumulusFbm(uv * 2.4 + drift) - 0.5,
-      cumulusFbm(uv * 2.4 - drift + vec2(4.2, 1.8)) - 0.5
-    ) * 0.26;
-    float shape = cumulusFbm(uv * 3.1 + drift + warp);
-    float fineErode = cumulusFbm(uv * 7.8 - drift * 1.6);
-    float raw = baseMask * (0.38 + 0.92 * shape) - (1.0 - baseMask) * 0.24 - fineErode * 0.16;
-    return smoothstep(0.24, 0.72, raw);
+    float baseMask = smoothstep(1.02, 0.18, radial);
+    vec3 q = wPos * 0.026 + vec3(uTime * 0.024 + uSeed * 3.7, uSeed * 1.9, uTime * 0.012);
+    float shape = cumulus3D(q);
+    float fineErode = noise3D(q * 3.4 - vec3(uTime * 0.04, 0.0, 0.0));
+    float raw = baseMask * (0.36 + 0.95 * shape) - (1.0 - baseMask) * 0.22 - fineErode * 0.14;
+    return smoothstep(0.22, 0.70, raw);
   }
 
   void main() {
-    vec2 drift = vec2(uTime * 0.016 + uSeed * 5.7, uTime * 0.007 + uSeed * 3.1);
-    float d0 = cloudDensityAt(vUv, drift);
-    if (d0 < 0.015) discard;
+    if (uOpacity < 0.005) discard;
+    float d0 = cloudDensityAt(vUv, vWorldPos);
+    if (d0 < 0.012) discard;
 
-    // 2-step directional solar transmittance for real 3D sculptural cloud lighting
-    vec2 sunStep = normalize(vec2(uSunDir.x + 0.35, max(0.22, uSunDir.y + 0.55))) * 0.095;
-    float d1 = cloudDensityAt(vUv + sunStep, drift);
-    float d2 = cloudDensityAt(vUv + sunStep * 2.2, drift);
-    float opticalDepth = (d1 * 0.65 + d2 * 0.45) * 2.15;
+    vec3 sDir = normalize(uSunDir);
+    vec2 sunStepUv = normalize(vec2(sDir.x + 0.32, max(0.22, sDir.y + 0.52))) * 0.09;
+    float d1 = cloudDensityAt(vUv + sunStepUv, vWorldPos + sDir * 4.5);
+    float d2 = cloudDensityAt(vUv + sunStepUv * 2.1, vWorldPos + sDir * 9.5);
+    float opticalDepth = (d1 * 0.65 + d2 * 0.45) * 2.1;
 
-    // Beer-Lambert light attenuation + powder scatter (gives real cumulus internal depth!)
     float beer = exp(-opticalDepth * 1.55);
-    float powder = 1.0 - exp(-d0 * 2.6);
-    float heightLight = smoothstep(0.12, 0.86, vUv.y);
+    float powder = 1.0 - exp(-d0 * 2.7);
+    float heightLight = smoothstep(0.10, 0.88, vUv.y);
     float litFactor = clamp(beer * (0.48 + 0.68 * powder) * 0.72 + heightLight * 0.42, 0.0, 1.0);
 
-    // Smooth proximity parting as camera punches right through the cloud corridor
     float camDist = distance(uCameraPos, vWorldPos);
-    float nearFade = smoothstep(8.0, 32.0, camDist);
-    float alpha = pow(d0, 0.88) * uOpacity * nearFade * 0.94;
-    if (alpha < 0.01) discard;
+    float nearFade = smoothstep(5.0, 28.0, camDist);
+    float alpha = pow(d0, 0.86) * uOpacity * nearFade * 0.90;
+    if (alpha < 0.008) discard;
 
     float sunsetW = smoothstep(0.42, 0.72, uTimeNorm) * (1.0 - smoothstep(0.76, 0.94, uTimeNorm));
     float nightW  = smoothstep(0.76, 0.96, uTimeNorm);
 
     vec3 viewDir = normalize(vWorldPos - uCameraPos);
-    float cosTheta = max(0.0, dot(viewDir, normalize(uSunDir)));
-    float forwardScatter = pow(cosTheta, 5.5) * 0.85 + pow(cosTheta, 22.0) * 1.35;
+    float cosTheta = max(0.0, dot(viewDir, sDir));
+    float forwardScatter = pow(cosTheta, 5.0) * 0.80 + pow(cosTheta, 20.0) * 1.30;
 
-    // Photographic Corona cumulus palette: crisp cool cobalt bellies + warm sunlit ivory/peach ridges
-    vec3 colShadowDay   = vec3(0.44, 0.55, 0.72);
-    vec3 colLitDay      = vec3(1.04, 1.02, 0.98);
-
-    vec3 colShadowDusk  = vec3(0.18, 0.24, 0.40);
-    vec3 colMidDusk     = vec3(0.68, 0.52, 0.56);
-    vec3 colLitDusk     = vec3(1.16, 0.88, 0.62);
-
-    vec3 colShadowNight = vec3(0.03, 0.055, 0.12);
-    vec3 colLitNight    = vec3(0.12, 0.19, 0.34);
-
-    vec3 duskCol = litFactor < 0.52
-      ? mix(colShadowDusk, colMidDusk, litFactor / 0.52)
-      : mix(colMidDusk, colLitDusk, (litFactor - 0.52) / 0.48);
-    vec3 dayCol   = mix(colShadowDay, colLitDay, litFactor);
-    vec3 nightCol = mix(colShadowNight, colLitNight, litFactor);
+    vec3 dayCol   = mix(vec3(0.45, 0.56, 0.73), vec3(1.02, 1.00, 0.97), litFactor);
+    vec3 duskCol  = litFactor < 0.52
+      ? mix(vec3(0.18, 0.24, 0.40), vec3(0.67, 0.52, 0.56), litFactor / 0.52)
+      : mix(vec3(0.67, 0.52, 0.56), vec3(1.14, 0.86, 0.60), (litFactor - 0.52) / 0.48);
+    vec3 nightCol = mix(vec3(0.03, 0.055, 0.12), vec3(0.12, 0.19, 0.34), litFactor);
 
     vec3 col = mix(mix(dayCol, duskCol, sunsetW), nightCol, nightW);
 
-    // Physical silver-lining golden rim light on thin sunlit cloud margins
-    float edgeMask = smoothstep(0.95, 0.18, d0) * (0.35 + 0.65 * beer) * (1.0 - nightW * 0.92);
-    vec3 sunRimCol = mix(vec3(1.08, 1.02, 0.92), vec3(1.32, 0.84, 0.44), sunsetW);
-    col += sunRimCol * (0.22 + forwardScatter) * edgeMask;
+    float edgeMask = smoothstep(0.95, 0.16, d0) * (0.36 + 0.64 * beer) * (1.0 - nightW * 0.92);
+    vec3 sunRimCol = mix(vec3(1.06, 1.01, 0.92), vec3(1.28, 0.82, 0.44), sunsetW);
+    col += sunRimCol * (0.20 + forwardScatter) * edgeMask;
 
     gl_FragColor = vec4(col, alpha);
   }
@@ -347,17 +497,19 @@ export const SUN_SHAFT_FRAGMENT_SHADER = /* glsl */ `
   varying vec3 vViewDir;
 
   void main() {
-    // Soft tapered sunbeam ribbon with delicate streaming light striations
     float edgeX = sin(vUv.x * 3.14159265);
-    float fadeY = smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.12, vUv.y);
-    float rays = 0.65 + 0.35 * sin(vUv.x * 19.0 + uTime * 0.25) * cos(vUv.x * 9.0 - uTime * 0.18);
-    float facing = pow(abs(dot(normalize(vNormalW), normalize(vViewDir))), 0.65);
+    float fadeY = smoothstep(0.0, 0.26, vUv.y) * smoothstep(1.0, 0.14, vUv.y);
+    float rays = 0.68 + 0.32 * sin(vUv.x * 17.0 + uTime * 0.22) * cos(vUv.x * 9.0 - uTime * 0.16);
+    float facing = pow(abs(dot(normalize(vNormalW), normalize(vViewDir))), 0.72);
     float alpha = edgeX * edgeX * fadeY * rays * facing * uOpacity;
     if (alpha < 0.002) discard;
     gl_FragColor = vec4(uColor, alpha);
   }
 `;
 
+// ============================================================================
+// CORONA GOLF LAKE WATER (Clamped Physical Sun Specular — ZERO Whiteout Glare!)
+// ============================================================================
 export const OCEAN_VERTEX_SHADER = /* glsl */ `
   uniform float uTime;
   uniform mat4 uReflectMatrix;
@@ -377,9 +529,8 @@ export const OCEAN_VERTEX_SHADER = /* glsl */ `
   void main() {
     vUv = uv;
     vec4 wp = modelMatrix * vec4(position, 1.0);
-    // Multi-octave GPU Noise Displacement on water surface
-    float w1 = sin(wp.x * 0.24 + uTime * 1.05) * cos(wp.z * 0.21 + uTime * 0.82) * 0.042;
-    float w2 = (noiseW(wp.xz * 0.32 + vec2(uTime * 0.45, -uTime * 0.30)) - 0.5) * 0.055;
+    float w1 = sin(wp.x * 0.22 + uTime * 0.95) * cos(wp.z * 0.19 + uTime * 0.76) * 0.032;
+    float w2 = (noiseW(wp.xz * 0.30 + vec2(uTime * 0.38, -uTime * 0.26)) - 0.5) * 0.042;
     vWaveH = w1 + w2;
     wp.y += vWaveH;
     vWorldPos = wp.xyz;
@@ -389,6 +540,7 @@ export const OCEAN_VERTEX_SHADER = /* glsl */ `
 `;
 
 export const OCEAN_FRAGMENT_SHADER = /* glsl */ `
+  precision highp float;
   uniform float uTime;
   uniform float uTimeNorm;
   uniform vec3 uSunDir;
@@ -413,65 +565,65 @@ export const OCEAN_FRAGMENT_SHADER = /* glsl */ `
   }
 
   void main() {
-    // High-frequency normal-mapped ripple displacement
-    vec2 p = vWorldPos.xz * 0.48;
-    float n1 = noise(p + vec2(uTime * 0.34, uTime * 0.22));
-    float n2 = noise(p * 2.9 - vec2(uTime * 0.28, uTime * 0.40));
-    float n3 = noise(p * 7.8 + vec2(uTime * 0.62, -uTime * 0.34));
+    vec2 p = vWorldPos.xz * 0.44;
+    float n1 = noise(p + vec2(uTime * 0.28, uTime * 0.18));
+    float n2 = noise(p * 2.7 - vec2(uTime * 0.24, uTime * 0.34));
+    float n3 = noise(p * 7.2 + vec2(uTime * 0.52, -uTime * 0.28));
     vec3 N = normalize(vec3(
-      (n1 - 0.5) * 0.13 + (n2 - 0.5) * 0.09 + (n3 - 0.5) * 0.07,
+      (n1 - 0.5) * 0.10 + (n2 - 0.5) * 0.07 + (n3 - 0.5) * 0.05,
       1.0,
-      (n2 - 0.5) * 0.13 + (n3 - 0.5) * 0.08
+      (n2 - 0.5) * 0.10 + (n3 - 0.5) * 0.06
     ));
 
     vec3 V = normalize(uCameraPos - vWorldPos);
     vec3 L = normalize(uSunDir);
     float ndv = max(0.0, dot(N, V));
-    float fresnel = 0.08 + 0.92 * pow(1.0 - ndv, 3.2);
+    // Authentic dielectric water Fresnel (F0 = 0.02, calm deep emerald core at steeper angles!)
+    float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 4.4);
 
     float sunsetW = smoothstep(0.42, 0.72, uTimeNorm) * (1.0 - smoothstep(0.76, 0.94, uTimeNorm));
     float nightW = smoothstep(0.76, 0.96, uTimeNorm);
 
-    vec3 deepCol    = vec3(0.014, 0.040, 0.056);
-    vec3 shallowCol = vec3(0.044, 0.096, 0.090);
-    float centerGrad = clamp(noise(vWorldPos.xz * 0.065), 0.0, 1.0);
-    vec3 waterBase = mix(deepCol, shallowCol, centerGrad * 0.42);
-    waterBase = mix(waterBase, vec3(0.008, 0.018, 0.042), nightW * 0.88);
+    vec3 deepCol    = vec3(0.012, 0.036, 0.048);
+    vec3 shallowCol = vec3(0.036, 0.082, 0.076);
+    float centerGrad = clamp(noise(vWorldPos.xz * 0.055), 0.0, 1.0);
+    vec3 waterBase = mix(deepCol, shallowCol, centerGrad * 0.40);
+    waterBase = mix(waterBase, vec3(0.007, 0.016, 0.038), nightW * 0.88);
 
-    // Fallback analytic sky reflection
     vec3 reflDir = reflect(-V, N);
     float rElev = clamp(reflDir.y, 0.0, 1.0);
-    vec3 skyReflectDay = mix(vec3(0.58, 0.74, 0.92), vec3(0.16, 0.36, 0.68), pow(rElev, 0.6));
-    vec3 skyReflectDusk = mix(vec3(0.95, 0.66, 0.44), vec3(0.18, 0.28, 0.52), pow(rElev, 0.55));
+    vec3 skyReflectDay = mix(vec3(0.54, 0.70, 0.88), vec3(0.14, 0.34, 0.66), pow(rElev, 0.6));
+    vec3 skyReflectDusk = mix(vec3(0.86, 0.60, 0.42), vec3(0.16, 0.26, 0.48), pow(rElev, 0.55));
     vec3 skyReflect = mix(skyReflectDay, skyReflectDusk, sunsetW);
-    skyReflect = mix(skyReflect, vec3(0.04, 0.08, 0.19), nightW);
+    skyReflect = mix(skyReflect, vec3(0.035, 0.07, 0.17), nightW);
 
-    // REAL-TIME PLANAR REFLECTION (Burj Al Waha tower, skyline, palms & clouds distorted by water ripples!)
     vec3 reflCol = skyReflect;
     if (uHasReflect > 0.5 && vReflectUv.w > 0.001) {
       vec2 projUv = vReflectUv.xy / vReflectUv.w;
-      vec2 rippleOffset = vec2(N.x, N.z) * 0.11;
+      vec2 rippleOffset = vec2(N.x, N.z) * 0.075;
       vec2 rUv = clamp(projUv + rippleOffset, vec2(0.004), vec2(0.996));
+      // Softly compress overly bright reflections in water so lake stays glassy like tower-masterpiece.webp!
       vec3 planarSample = texture2D(uReflectTex, rUv).rgb;
-      reflCol = mix(skyReflect, planarSample, 0.84);
+      planarSample = planarSample / (1.0 + max(vec3(0.0), planarSample - 0.95) * 0.55);
+      reflCol = mix(skyReflect, planarSample, 0.82);
     }
 
     float bankMask = smoothstep(0.0, 1.0, noise(vWorldPos.xz * 0.12 + 3.0));
-    vec3 col = mix(waterBase, reflCol, clamp(fresnel * 0.88, 0.24, 0.86));
+    vec3 col = mix(waterBase, reflCol, clamp(fresnel * 0.92 + 0.14, 0.16, 0.84));
     col = mix(col, col * vec3(0.68, 0.80, 0.72), bankMask * 0.18 * (1.0 - nightW));
 
-    // Crisp sun specular glitter path across micro-ripples
+    // Restrained Corona micro-glitter path (never causes whiteout bloom across the lake!)
     vec3 H = normalize(L + V);
     float ndh = max(0.0, dot(N, H));
-    float specBroad = pow(ndh, 42.0) * 0.95;
-    float specSharp = pow(ndh, 320.0) * 4.8;
-    vec3 specCol = mix(vec3(1.0, 0.96, 0.88), vec3(1.12, 0.76, 0.42), sunsetW);
+    float specBroad = pow(ndh, 64.0) * 0.42;
+    float specSharp = pow(ndh, 420.0) * 2.15;
+    vec3 specCol = mix(vec3(1.0, 0.96, 0.88), vec3(1.08, 0.74, 0.42), sunsetW);
     float sunVis = (1.0 - nightW * 0.88) * (uWeather > 1.5 ? 0.15 : 1.0);
     col += specCol * (specBroad + specSharp) * sunVis;
 
     float dist = length(vWorldPos.xz);
-    float fogFactor = smoothstep(185.0, 440.0, dist);
-    col = mix(col, mix(vec3(0.46, 0.48, 0.58), skyReflect, nightW), fogFactor * 0.58);
+    float fogFactor = smoothstep(220.0, 560.0, dist);
+    col = mix(col, mix(vec3(0.56, 0.54, 0.58), skyReflect, nightW), fogFactor * 0.62);
 
     gl_FragColor = vec4(col, 0.98);
   }
@@ -490,6 +642,7 @@ export const POOL_CAUSTICS_VERTEX_SHADER = /* glsl */ `
 `;
 
 export const POOL_CAUSTICS_FRAGMENT_SHADER = /* glsl */ `
+  precision highp float;
   uniform float uTime;
   uniform float uTimeNorm;
   uniform sampler2D uReflectTex;
@@ -505,30 +658,99 @@ export const POOL_CAUSTICS_FRAGMENT_SHADER = /* glsl */ `
     float radial = length(vUv - vec2(0.5)) * 2.0;
     float ripple = sin(radial * 24.0 - uTime * 3.8) * 0.5 + 0.5;
     float nightW = smoothstep(0.74, 0.94, uTimeNorm);
-    vec3 basePool = mix(vec3(0.05, 0.13, 0.18), vec3(0.02, 0.06, 0.12), nightW);
+    vec3 basePool = mix(vec3(0.035, 0.085, 0.115), vec3(0.015, 0.042, 0.082), nightW);
     vec3 glow = mix(vec3(0.86, 0.95, 1.0), vec3(1.0, 0.82, 0.54), 0.42 + nightW * 0.42);
-    vec3 col = basePool + glow * (caustic * 0.30 + ripple * 0.18 * (1.0 - radial));
+    vec3 col = basePool + glow * (caustic * 0.24 + ripple * 0.15 * (1.0 - radial));
 
-    // Real-time planar mirror reflection of Burj Al Waha arrival canopy & glowing lobby
     if (uHasReflect > 0.5 && vReflectUv.w > 0.001) {
       vec2 rUv = vReflectUv.xy / vReflectUv.w;
-      vec2 disp = normalize(vUv - vec2(0.5) + 0.001) * (ripple - 0.5) * 0.022;
+      vec2 disp = normalize(vUv - vec2(0.5) + 0.001) * (ripple - 0.5) * 0.018;
       vec3 planar = texture2D(uReflectTex, clamp(rUv + disp, vec2(0.005), vec2(0.995))).rgb;
-      col = mix(col, planar, 0.52);
+      planar = planar / (1.0 + max(vec3(0.0), planar - 1.0) * 0.5);
+      col = mix(col, planar, 0.50);
     }
     gl_FragColor = vec4(col, 0.96);
   }
 `;
 
 // ============================================================================
+// VOLUMETRIC TURBULENT FBM FIREPLACE & FIRE-BOWL FLAME RIBBON SHADER
+// Replaces rigid orange ConeGeometry triangles with organic dancing fire!
+// ============================================================================
+export const FIRE_FLAME_VERTEX_SHADER = /* glsl */ `
+  uniform float uTime;
+  varying vec2 vUv;
+  varying float vSeed;
+  void main() {
+    vUv = uv;
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vSeed = wp.x * 3.7 + wp.z * 5.3;
+    float sway = sin(uTime * 5.2 + vSeed + uv.y * 4.0) * 0.028 * uv.y * uv.y;
+    wp.x += sway;
+    wp.z += cos(uTime * 4.4 + vSeed * 1.3 + uv.y * 3.5) * 0.020 * uv.y * uv.y;
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+
+export const FIRE_FLAME_FRAGMENT_SHADER = /* glsl */ `
+  precision highp float;
+  uniform float uTime;
+  uniform float uIntensity;
+  varying vec2 vUv;
+  varying float vSeed;
+
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  float fbm(vec2 p) {
+    float v = 0.0, a = 0.55;
+    for (int i = 0; i < 4; i++) {
+      v += a * noise(p);
+      p = p * 2.12 + vec2(3.1, 5.7);
+      a *= 0.48;
+    }
+    return v;
+  }
+
+  void main() {
+    if (uIntensity < 0.01) discard;
+    vec2 uv = vUv;
+    float n = fbm(vec2(uv.x * 4.6 + vSeed, uv.y * 3.4 - uTime * 3.4));
+    float n2 = noise(vec2(uv.x * 9.5 - vSeed, uv.y * 6.8 - uTime * 5.6));
+
+    // Tapered organic flame tongue silhouette
+    float cx = abs(uv.x - 0.5) * 2.0;
+    float width = (1.0 - pow(uv.y, 0.78)) * (0.72 + 0.52 * n);
+    float mask = smoothstep(width, width * 0.15, cx + (n2 - 0.5) * 0.28 * uv.y);
+    float baseFade = smoothstep(0.0, 0.12, uv.y) * smoothstep(1.0, 0.28, uv.y + (1.0 - n) * 0.36);
+    float flame = mask * baseFade * uIntensity;
+    if (flame < 0.02) discard;
+
+    // Blackbody combustion gradient: hot ivory-yellow core -> rich amber -> deep crimson tip
+    vec3 colTip  = vec3(0.85, 0.18, 0.02);
+    vec3 colMid  = vec3(1.15, 0.52, 0.08);
+    vec3 colCore = vec3(1.45, 1.24, 0.78);
+    float heat = clamp(flame * 1.15 + (1.0 - uv.y) * 0.35, 0.0, 1.0);
+    vec3 col = heat < 0.55
+      ? mix(colTip, colMid, heat / 0.55)
+      : mix(colMid, colCore, (heat - 0.55) / 0.45);
+
+    gl_FragColor = vec4(col, clamp(flame * 0.92, 0.0, 1.0));
+  }
+`;
+
+// ============================================================================
 // GPU-DRIVEN PARTICLE SYSTEM SHADERS (Fountain Spray, Rain, Dusk Motes, Embers)
-// 100% vertex-shader ballistic & turbulent kinematics — ZERO CPU vertex loops!
 // ============================================================================
 export const GPU_PARTICLE_VERTEX_SHADER = /* glsl */ `
   uniform float uTime;
   uniform float uPixelRatio;
   uniform float uGravity;
-  uniform float uMode; // 0 = ballistic fountain/splash, 1 = ambient drift/embers, 2 = storm rain streaks
+  uniform float uMode;
   attribute vec3 aVelocity;
   attribute float aPhase;
   attribute float aLife;
@@ -541,22 +763,19 @@ export const GPU_PARTICLE_VERTEX_SHADER = /* glsl */ `
     vec3 pos = position;
 
     if (uMode < 0.5) {
-      // Ballistic arc under gravity (dancing fountain spray & faucet splash droplets)
       float t = cycle * aLife;
       pos += aVelocity * t + vec3(0.0, 0.5 * uGravity * t * t, 0.0);
       vAlpha = sin(cycle * 3.14159265) * (1.0 - cycle * 0.35);
     } else if (uMode < 1.5) {
-      // Buoyant golden dust motes & rising fireplace embers
       float t = cycle * aLife;
       pos += aVelocity * t;
       pos.x += sin(uTime * 1.4 + aPhase * 6.28) * 0.35;
       pos.z += cos(uTime * 1.1 + aPhase * 5.13) * 0.35;
       vAlpha = smoothstep(0.0, 0.18, cycle) * smoothstep(1.0, 0.65, cycle);
     } else {
-      // High-velocity slanted storm rain streaks
       float t = cycle * aLife;
-      pos.y = mod(position.y - t * 34.0, 56.0);
-      pos.x += -t * 5.2;
+      pos.y = mod(position.y - t * 38.0, 68.0);
+      pos.x += -t * 5.4;
       vAlpha = smoothstep(0.0, 0.12, cycle) * smoothstep(1.0, 0.85, cycle);
     }
 
@@ -564,7 +783,7 @@ export const GPU_PARTICLE_VERTEX_SHADER = /* glsl */ `
     vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPos;
     float distAtten = 280.0 / max(1.2, -mvPos.z);
-    gl_PointSize = clamp(aSize * uPixelRatio * distAtten, 1.5, 22.0);
+    gl_PointSize = clamp(aSize * uPixelRatio * distAtten, 1.5, 20.0);
   }
 `;
 
@@ -579,7 +798,6 @@ export const GPU_PARTICLE_FRAGMENT_SHADER = /* glsl */ `
     vec2 c = gl_PointCoord - 0.5;
     float shape;
     if (vMode > 1.5) {
-      // Elongated slanted raindrop streak
       vec2 rc = vec2(c.x * 4.5 + c.y * 0.65, c.y * 1.1);
       shape = smoothstep(0.5, 0.05, length(rc));
     } else {
@@ -589,7 +807,7 @@ export const GPU_PARTICLE_FRAGMENT_SHADER = /* glsl */ `
     }
     float alpha = shape * vAlpha * uOpacity;
     if (alpha < 0.01) discard;
-    gl_FragColor = vec4(uColor * (1.0 + shape * 0.35), alpha);
+    gl_FragColor = vec4(uColor * (1.0 + shape * 0.30), alpha);
   }
 `;
 
@@ -692,25 +910,93 @@ export const INTERIOR_QUAD_FRAGMENT_SHADER = /* glsl */ `
 `;
 
 // ============================================================================
-// CORONA VFB (VIRTUAL FRAME BUFFER) — NEXT-GEN ARCHVIZ POST-PROCESSING SHADER
-// • Contrast-Adaptive Sharpening (CAS-style) for razor-sharp mullions, stone
-//   pores, oak grain & crisp silhouettes with zero halo artifacts
-// • Optical Corona specular streak glare on blazing sun reflections
-// • Rich shadow anchor & photographic S-contrast calibrated for AgX ToneMapping
-// • Delicate optical lens vignette & micro analog grain
+// PASS A (PRE-TONEMAP LINEAR HDR): CORONA HIGHLIGHT COMPRESSION & SOLAR GLARE
+// Runs BEFORE OutputPass (AgX)! Replicates 3ds Max Corona VFB "Highlight Compress"
+// (rolls off intense speculars on lake, copper crown & oak without whiteout) +
+// soft optical starburst glare ONLY on true HDR solar reflections (> 2.2 linear).
+// ============================================================================
+export const CORONA_HDR_PRETONEMAP_SHADER = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uResolution: { value: [1440, 900] },
+    uHighlightCompress: { value: 2.35 }, // Corona VFB standard archviz value (2.0 - 3.0)
+    uGlare: { value: 0.11 }
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    precision highp float;
+    uniform sampler2D tDiffuse;
+    uniform vec2 uResolution;
+    uniform float uHighlightCompress;
+    uniform float uGlare;
+    varying vec2 vUv;
+
+    void main() {
+      vec2 texel = 1.0 / max(uResolution, vec2(1.0));
+      vec3 col = max(texture2D(tDiffuse, vUv).rgb, vec3(0.0));
+
+      // Subtle 6-point Corona optical sun-star glare strictly on true HDR peaks (> 2.35 linear)
+      if (uGlare > 0.001) {
+        vec3 glareAcc = vec3(0.0);
+        for (int i = 1; i <= 3; i++) {
+          float fi = float(i) * 2.4;
+          vec3 s1 = texture2D(tDiffuse, vUv + vec2( texel.x * fi, 0.0)).rgb;
+          vec3 s2 = texture2D(tDiffuse, vUv - vec2( texel.x * fi, 0.0)).rgb;
+          vec3 s3 = texture2D(tDiffuse, vUv + vec2( texel.x * fi * 0.55,  texel.y * fi * 0.86)).rgb;
+          vec3 s4 = texture2D(tDiffuse, vUv - vec2( texel.x * fi * 0.55,  texel.y * fi * 0.86)).rgb;
+          float w = (1.0 / float(i)) * 0.16;
+          glareAcc += (
+            max(s1 - vec3(2.35), vec3(0.0)) +
+            max(s2 - vec3(2.35), vec3(0.0)) +
+            max(s3 - vec3(2.35), vec3(0.0)) +
+            max(s4 - vec3(2.35), vec3(0.0))
+          ) * w;
+        }
+        col += min(glareAcc * uGlare, vec3(1.8)) * vec3(1.04, 0.92, 0.76);
+      }
+
+      // Authentic Corona VFB Highlight Compression curve:
+      // Preserves linear 0..0.85 midtones 1:1 while gracefully compressing super-white HDR peaks!
+      if (uHighlightCompress > 0.01) {
+        vec3 knee = vec3(0.85);
+        vec3 over = max(col - knee, vec3(0.0));
+        col = min(col, knee) + over / (1.0 + over * (uHighlightCompress * 0.34));
+      }
+
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `
+};
+
+// ============================================================================
+// PASS B (POST-TONEMAP DISPLAY sRGB): CORONA VFB MASTER FINISHING + CLOUD VEIL
+// Runs AFTER OutputPass (AgX ToneMapping -> Display sRGB)!
+// • Volumetric Cloud Immersion Lens Pass (uCloudImmersion) as camera punches
+//   physically through the dense cumulus cloud stratum during Zoom-In Intro!
+// • Clamped Halo-Free Perceptual CAS Micro-Sharpening (zero HDR edge ringing!)
+// • Corona Filmic S-Curve Contrast + Architectural Warm/Cool Split-Tone
+// • Subtle Optical Lens Vignette & Interleaved Blue-Noise Perceptual Dither
 // ============================================================================
 export const CORONA_VFB_SHADER = {
   uniforms: {
     tDiffuse: { value: null },
     uResolution: { value: [1440, 900] },
     uTime: { value: 0 },
-    uSharpness: { value: 0.44 },
-    uContrast: { value: 1.11 },
-    uSaturation: { value: 1.08 },
-    uWarmth: { value: 0.028 },
-    uGlare: { value: 0.18 },
-    uVignette: { value: 0.18 },
-    uGrain: { value: 0.009 }
+    uSharpness: { value: 0.32 },
+    uContrast: { value: 1.06 },
+    uSaturation: { value: 1.05 },
+    uWarmth: { value: 0.020 },
+    uGlare: { value: 0.0 },
+    uVignette: { value: 0.14 },
+    uGrain: { value: 0.006 },
+    uCloudImmersion: { value: 0.0 }, // 0..1 when camera passes inside volumetric cloud deck!
+    uTimeNorm: { value: 0.72 }
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -731,12 +1017,34 @@ export const CORONA_VFB_SHADER = {
     uniform float uGlare;
     uniform float uVignette;
     uniform float uGrain;
+    uniform float uCloudImmersion;
+    uniform float uTimeNorm;
     varying vec2 vUv;
 
-    float hash12(vec2 p) {
-      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-      p3 += dot(p3, p3.yzx + 33.33);
-      return fract((p3.x + p3.y) * p3.z);
+    float ign(vec2 pixel) {
+      return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+    }
+
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+
+    float noise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                 mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+
+    float vaporFbm(vec2 p) {
+      float v = 0.0, a = 0.54;
+      mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+      for (int i = 0; i < 4; i++) {
+        v += a * noise(p);
+        p = rot * p * 2.08 + vec2(4.1, 2.7);
+        a *= 0.48;
+      }
+      return v;
     }
 
     float luma(vec3 c) {
@@ -748,71 +1056,69 @@ export const CORONA_VFB_SHADER = {
       vec2 centered = vUv - 0.5;
       float r2 = dot(centered, centered);
 
-      // Subtle architectural apochromatic lens micro-dispersion only near extreme corners
-      vec2 ca = centered * r2 * 0.0014;
-      vec3 cCenter = vec3(
-        texture2D(tDiffuse, vUv + ca).r,
-        texture2D(tDiffuse, vUv).g,
-        texture2D(tDiffuse, vUv - ca).b
-      );
-
-      // 4-neighbor Contrast-Adaptive Sharpening (CAS-inspired)
+      vec3 cCenter = texture2D(tDiffuse, vUv).rgb;
       vec3 cN = texture2D(tDiffuse, vUv + vec2(0.0,  texel.y)).rgb;
       vec3 cS = texture2D(tDiffuse, vUv + vec2(0.0, -texel.y)).rgb;
       vec3 cE = texture2D(tDiffuse, vUv + vec2( texel.x, 0.0)).rgb;
       vec3 cW = texture2D(tDiffuse, vUv + vec2(-texel.x, 0.0)).rgb;
 
+      // Halo-free perceptual CAS Micro-Sharpening (clamped tightly to local neighborhood min/max!)
       vec3 mn = min(cCenter, min(min(cN, cS), min(cE, cW)));
       vec3 mx = max(cCenter, max(max(cN, cS), max(cE, cW)));
       vec3 avg = (cN + cS + cE + cW) * 0.25;
-
-      // Adaptive weight suppresses haloing on extreme-contrast silhouette edges while crisping stone/wood/glass
       float localRange = luma(mx - mn);
-      float adapt = 1.0 / (1.0 + localRange * 2.2);
-      vec3 col = cCenter + (cCenter - avg) * (uSharpness * (0.45 + 0.95 * adapt));
-      col = max(col, vec3(0.0));
+      // Suppress sharpening on high-contrast silhouette edges to prevent stair-stepping jaggies!
+      float edgeGuard = 1.0 - smoothstep(0.14, 0.42, localRange);
+      float sharpAmt = uSharpness * edgeGuard * (1.0 - uCloudImmersion * 0.85);
+      vec3 sharpened = cCenter + (cCenter - avg) * sharpAmt;
+      vec3 col = clamp(sharpened, mn - 0.02, mx + 0.02);
 
-      // Optical Corona Sun-Glint Anamorphic Glare ONLY on true blazing HDR solar peaks (> 1.48 linear)
-      if (uGlare > 0.001) {
-        vec3 glareAcc = vec3(0.0);
-        for (int i = 1; i <= 3; i++) {
-          float fi = float(i) * 2.6;
-          vec3 s1 = texture2D(tDiffuse, vUv + vec2( texel.x * fi, 0.0)).rgb;
-          vec3 s2 = texture2D(tDiffuse, vUv - vec2( texel.x * fi, 0.0)).rgb;
-          vec3 s3 = texture2D(tDiffuse, vUv + vec2( texel.x * fi * 0.7,  texel.y * fi * 0.5)).rgb;
-          vec3 s4 = texture2D(tDiffuse, vUv - vec2( texel.x * fi * 0.7,  texel.y * fi * 0.5)).rgb;
-          float w = (1.0 / float(i)) * 0.20;
-          glareAcc += (
-            max(s1 - vec3(1.48), vec3(0.0)) +
-            max(s2 - vec3(1.48), vec3(0.0)) +
-            max(s3 - vec3(1.48), vec3(0.0)) +
-            max(s4 - vec3(1.48), vec3(0.0))
-          ) * w;
-        }
-        col += glareAcc * uGlare * vec3(1.04, 0.93, 0.78);
+      // VOLUMETRIC CLOUD-STRATUM IMMERSION VEIL (active only as camera plunges through 3D clouds!)
+      if (uCloudImmersion > 0.003) {
+        // Radial zoom-expansion flow so cloud wisps rush outward past the lens as we dive!
+        float zoomScale = 2.6 - uCloudImmersion * 0.85;
+        vec2 flowUv = centered * zoomScale + vec2(uTime * 0.04, -uTime * 0.07);
+        float wisp1 = vaporFbm(flowUv * 2.2 + vec2(1.7, 3.4));
+        float wisp2 = vaporFbm(centered * 4.4 - vec2(uTime * 0.06, uTime * 0.09));
+        // Clearer sightline tunnel toward screen center so Burj Al Waha's crown emerges through parting mist!
+        float radialTunnel = smoothstep(0.02, 0.62, length(centered) + (wisp1 - 0.46) * 0.38);
+        float mistDensity = clamp((wisp1 * 0.68 + wisp2 * 0.32) * (0.42 + 0.72 * radialTunnel) * uCloudImmersion * 1.35, 0.0, 0.94);
+
+        float sunsetW = smoothstep(0.42, 0.72, uTimeNorm) * (1.0 - smoothstep(0.76, 0.94, uTimeNorm));
+        float nightW  = smoothstep(0.76, 0.96, uTimeNorm);
+        vec3 mistDay   = mix(vec3(0.74, 0.82, 0.93), vec3(0.98, 0.97, 0.95), wisp1);
+        vec3 mistDusk  = mix(vec3(0.42, 0.44, 0.58), vec3(0.97, 0.81, 0.64), smoothstep(0.25, 0.82, wisp1 + vUv.y * 0.25));
+        vec3 mistNight = mix(vec3(0.06, 0.10, 0.20), vec3(0.16, 0.23, 0.38), wisp1);
+        vec3 mistCol   = mix(mix(mistDay, mistDusk, sunsetW), mistNight, nightW);
+
+        // Soft Mie contrast diffusion + cloud vapor scattering
+        col = mix(col, mix(avg, mistCol, 0.78), mistDensity);
       }
 
-      // Photographic contrast pivot around middle-grey (0.18 linear) — rich blacks + crisp specular pop!
-      float pivot = 0.18;
-      col = pivot * pow(max(col / pivot, vec3(0.0001)), vec3(uContrast));
+      // Smooth display-space Corona Filmic S-Curve (gentle shadow anchor + silky highlight rolloff)
+      col = clamp(col, 0.0, 1.0);
+      vec3 sCurve = col * col * (3.0 - 2.0 * col);
+      float cMix = clamp((uContrast - 1.0) * 1.85, 0.0, 0.45);
+      col = mix(col, sCurve, cMix);
 
-      // Subtle architectural color richness (vibrance without neon oversaturation)
+      // Balanced architectural vibrance (boosts muted stone/bronze tones more than already-saturated pixels)
       float y = luma(col);
-      col = mix(vec3(y), col, uSaturation);
+      float satMask = 1.0 + (uSaturation - 1.0) * (1.0 - smoothstep(0.35, 0.85, max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b))));
+      col = mix(vec3(y), col, satMask);
 
-      // Gentle Corona warm highlight / cool deep-shadow split tone
-      vec3 warmTint = vec3(1.0 + uWarmth, 1.0 + uWarmth * 0.30, 1.0 - uWarmth * 0.55);
-      vec3 coolShadow = vec3(0.96, 0.985, 1.035);
-      col *= mix(coolShadow, warmTint, smoothstep(0.04, 0.42, y));
+      // Subtle Corona warm sunlit highlight / cool sapphire shadow balance
+      vec3 warmTint = vec3(1.0 + uWarmth, 1.0 + uWarmth * 0.28, 1.0 - uWarmth * 0.48);
+      vec3 coolShadow = vec3(0.975, 0.99, 1.025);
+      col *= mix(coolShadow, warmTint, smoothstep(0.12, 0.68, y));
 
-      // Delicate optical lens vignette
+      // Delicate optical architectural lens vignette
       col *= 1.0 - r2 * uVignette;
 
-      // Ultra-fine analog film grain
-      float g = (hash12(vUv * uResolution + fract(uTime) * 100.0) - 0.5) * uGrain;
-      col += g;
+      // Perceptual Interleaved Gradient Blue-Noise Dither (eliminates 8-bit sky banding with ZERO visible grain!)
+      float dither = (ign(gl_FragCoord.xy + fract(uTime * 7.13) * 64.0) - 0.5) * uGrain;
+      col += dither;
 
-      gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
     }
   `
 };

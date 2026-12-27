@@ -183,9 +183,14 @@
   let measActive = false;
   let measPts = [];
   let measObjs = [];
+  let measDownX = 0, measDownY = 0;
   const clearMeasure = () => {
     if (window.DV && DV.interior3D) {
-      measObjs.forEach(o => DV.interior3D.scene.remove(o));
+      measObjs.forEach(o => {
+        DV.interior3D.scene.remove(o);
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) o.material.dispose();
+      });
     }
     measObjs = [];
     measPts = [];
@@ -204,7 +209,13 @@
   d.getElementById('dvp-m-clear').onclick = clearMeasure;
 
   window.addEventListener('pointerdown', (e) => {
+    measDownX = e.clientX;
+    measDownY = e.clientY;
+  }, { passive: true });
+
+  window.addEventListener('pointerup', (e) => {
     if (!measActive || !window.DV || !DV.THREE || !DV.interior3D || DV.state.mode !== 'interior') return;
+    if (Math.hypot(e.clientX - measDownX, e.clientY - measDownY) > 6) return;
     if (e.target.closest('#dvp-dock,#dvp-drawer,#dvp-measure-bar,.hud-chrome')) return;
     const eng = DV.interior3D;
     const rect = eng.renderer.domElement.getBoundingClientRect();
@@ -303,25 +314,30 @@
     if (e.key === '?' && !/input|textarea/i.test(e.target.tagName)) help.open ? help.close() : help.showModal();
   });
 
-  // ---- 7. Adaptive Quality FPS Guard
+  // ---- 7. Adaptive Quality FPS Guard (Syncs EffectComposer, MSAA target & VFB resolution cleanly!)
   let last = performance.now(), acc = 0, frames = 0, ratio = null, lowStreak = 0, highStreak = 0;
-  const renderers = () => {
-    const v = window.DV; if (!v) return [];
-    return [v.interior3D && v.interior3D.renderer, v.tower3D && v.tower3D.renderer].filter(Boolean);
+  const activeEngine = () => {
+    const v = window.DV;
+    if (!v || !v.state) return null;
+    return v.state.mode === 'interior' ? v.interior3D : v.tower3D;
   };
   const applyRatio = r => {
     ratio = r;
-    renderers().forEach(x => { if (x.setPixelRatio) x.setPixelRatio(r); });
+    const eng = activeEngine();
+    if (eng && eng.setAdaptiveDpr) eng.setAdaptiveDpr(r);
   };
   const tick = now => {
     acc += now - last; last = now; frames++;
-    if (acc >= 1500) {
-      const fps = frames * 1000 / acc;
-      const maxR = Math.min(devicePixelRatio || 1, 1.75);
-      if (ratio === null) ratio = maxR;
-      if (fps < 28 && ratio > 0.75) { lowStreak++; highStreak = 0; if (lowStreak >= 2) { applyRatio(Math.max(0.75, +(ratio - 0.25).toFixed(2))); lowStreak = 0; } }
-      else if (fps > 52 && ratio < maxR) { highStreak++; lowStreak = 0; if (highStreak >= 3) { applyRatio(Math.min(maxR, +(ratio + 0.25).toFixed(2))); highStreak = 0; } }
-      else { lowStreak = 0; highStreak = 0; }
+    if (acc >= 1600) {
+      const eng = activeEngine();
+      if (eng && eng.qualityMode !== 'smooth') {
+        const fps = frames * 1000 / acc;
+        const maxR = Math.min(devicePixelRatio || 1, 1.5);
+        if (ratio === null) ratio = eng.dpr || maxR;
+        if (fps < 30 && ratio > 0.8) { lowStreak++; highStreak = 0; if (lowStreak >= 2) { applyRatio(Math.max(0.8, +(ratio - 0.2).toFixed(2))); lowStreak = 0; } }
+        else if (fps > 55 && ratio < maxR) { highStreak++; lowStreak = 0; if (highStreak >= 3) { applyRatio(Math.min(maxR, +(ratio + 0.2).toFixed(2))); highStreak = 0; } }
+        else { lowStreak = 0; highStreak = 0; }
+      }
       acc = 0; frames = 0;
     }
     requestAnimationFrame(tick);

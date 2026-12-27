@@ -12,11 +12,15 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
 import {
+  CORONA_HDR_PRETONEMAP_SHADER,
   CORONA_VFB_SHADER,
   SUN_SHAFT_VERTEX_SHADER,
   SUN_SHAFT_FRAGMENT_SHADER,
+  FIRE_FLAME_VERTEX_SHADER,
+  FIRE_FLAME_FRAGMENT_SHADER,
   GPU_PARTICLE_VERTEX_SHADER,
   GPU_PARTICLE_FRAGMENT_SHADER
 } from './shaders.js';
@@ -161,6 +165,20 @@ export class WalkablePenthouseEngine {
     }
     this.envTex = this.envMaps[key];
     this.scene.environment = this.envTex;
+    // Bake genuine 3D room CubeCamera reflection once onto the Spa Mirror (0.00ms runtime cost, 100% real room reflection!)
+    if (this.spaMirrorMesh && this.renderer) {
+      if (!this._mirrorCubeRT) {
+        this._mirrorCubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+        this._mirrorCubeCam = new THREE.CubeCamera(0.15, 28, this._mirrorCubeRT);
+      }
+      this.spaMirrorMesh.visible = false;
+      this._mirrorCubeCam.position.set(4.3, 1.78, 8.82);
+      this._mirrorCubeCam.update(this.renderer, this.scene);
+      this.spaMirrorMesh.material.envMap = this._mirrorCubeRT.texture;
+      this.spaMirrorMesh.material.envMapIntensity = 1.15;
+      this.spaMirrorMesh.material.needsUpdate = true;
+      this.spaMirrorMesh.visible = true;
+    }
   }
 
   _initThree() {
@@ -175,7 +193,7 @@ export class WalkablePenthouseEngine {
     this.camera.rotation.order = 'YXZ';
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: false,
       powerPreference: 'high-performance'
     });
     let savedQ = 'ultra';
@@ -184,17 +202,15 @@ export class WalkablePenthouseEngine {
     const isSmooth = savedQ === 'smooth';
     const dpr = isSmooth
       ? Math.min(window.devicePixelRatio || 1, 1.0)
-      : Math.min(window.devicePixelRatio || 1, isMob ? 1.15 : 1.45);
+      : Math.min(window.devicePixelRatio || 1, isMob ? 1.2 : 1.5);
     this.dpr = dpr;
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h);
-    // AgX ToneMapping calibrated for authentic Corona interior contrast (ZERO blown-out white wash!)
     this.renderer.toneMapping = THREE.AgXToneMapping !== undefined ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.86;
+    this.renderer.toneMappingExposure = 0.88;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    // CRITICAL FPS FIX: Disable 60fps shadow re-baking! Shadows bake cleanly on boot + when doors/time change!
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
 
@@ -208,26 +224,39 @@ export class WalkablePenthouseEngine {
     }, { passive: false });
 
     const isWebGL2 = this.renderer.capabilities.isWebGL2;
-    this.msaaTarget = new THREE.WebGLRenderTarget(Math.max(1, Math.floor(w * dpr)), Math.max(1, Math.floor(h * dpr)), {
+    const rtW = Math.max(1, Math.floor(w * dpr));
+    const rtH = Math.max(1, Math.floor(h * dpr));
+    this.msaaTarget = new THREE.WebGLRenderTarget(rtW, rtH, {
       type: THREE.HalfFloatType,
-      samples: isWebGL2 ? ((isMob || isSmooth) ? 0 : 2) : 0
+      samples: isWebGL2 ? (isSmooth ? 0 : (isMob ? 2 : 4)) : 0
     });
     this.composer = new EffectComposer(this.renderer, this.msaaTarget);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.08, 0.36, 1.30);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.07, 0.36, 1.35);
     this.bloomPass.enabled = !isSmooth;
     this.composer.addPass(this.bloomPass);
-    this.vfbPass = new ShaderPass(CORONA_VFB_SHADER);
-    this.vfbPass.uniforms.uResolution.value = [w * dpr, h * dpr];
-    this.vfbPass.uniforms.uSharpness.value = 0.58;
-    this.vfbPass.uniforms.uContrast.value = 1.18;
-    this.vfbPass.uniforms.uSaturation.value = 1.10;
-    this.vfbPass.uniforms.uGlare.value = 0.10;
-    this.vfbPass.uniforms.uWarmth.value = 0.022;
-    this.vfbPass.uniforms.uVignette.value = 0.15;
-    this.vfbPass.uniforms.uGrain.value = 0.007;
-    this.composer.addPass(this.vfbPass);
+
+    this.hdrPrePass = new ShaderPass(CORONA_HDR_PRETONEMAP_SHADER);
+    this.hdrPrePass.uniforms.uResolution.value = [rtW, rtH];
+    this.hdrPrePass.uniforms.uHighlightCompress.value = 2.25;
+    this.hdrPrePass.uniforms.uGlare.value = isSmooth ? 0.04 : 0.08;
+    this.composer.addPass(this.hdrPrePass);
+
     this.composer.addPass(new OutputPass());
+
+    this.vfbPass = new ShaderPass(CORONA_VFB_SHADER);
+    this.vfbPass.uniforms.uResolution.value = [rtW, rtH];
+    this.vfbPass.uniforms.uSharpness.value = 0.28;
+    this.vfbPass.uniforms.uContrast.value = 1.06;
+    this.vfbPass.uniforms.uSaturation.value = 1.04;
+    this.vfbPass.uniforms.uWarmth.value = 0.018;
+    this.vfbPass.uniforms.uVignette.value = 0.13;
+    this.vfbPass.uniforms.uGrain.value = 0.005;
+    this.composer.addPass(this.vfbPass);
+
+    this.fxaaPass = new ShaderPass(FXAAShader);
+    this.fxaaPass.material.uniforms['resolution'].value.set(1 / rtW, 1 / rtH);
+    this.composer.addPass(this.fxaaPass);
 
     this._captureInteriorCubeReflections();
 
@@ -265,8 +294,8 @@ export class WalkablePenthouseEngine {
     const maxAniso = Math.min(16, this.renderer.capabilities.getMaxAnisotropy());
     this.maxAniso = maxAniso;
 
-    // 1. Corona 8K Vein-Cut Roman Travertine PBR (with crisp high-contrast Sobel Normal + Roughness!)
-    this.travTex = loader.load('assets/corona-travertine.jpg', (tex) => {
+    // 1. Corona Vein-Cut Roman Travertine PBR (unified .webp — eliminates duplicate 651KB .jpg downloads!)
+    this.travTex = loader.load('assets/corona-travertine.webp', (tex) => {
       const pbrW = deriveCoronaPBRMaps(tex.image, { strength: 2.0, roughMin: 0.18, roughMax: 0.66, repeat: [2, 1.5], anisotropy: maxAniso });
       const pbrF = deriveCoronaPBRMaps(tex.image, { strength: 1.75, roughMin: 0.20, roughMax: 0.62, repeat: [5, 5], anisotropy: maxAniso });
       if (this.mats?.travertine) {
@@ -286,14 +315,14 @@ export class WalkablePenthouseEngine {
     this.travTex.anisotropy = maxAniso;
     this.travTex.colorSpace = THREE.SRGBColorSpace;
 
-    this.travFloorTex = loader.load('assets/corona-travertine.jpg');
+    this.travFloorTex = loader.load('assets/corona-travertine.webp');
     this.travFloorTex.wrapS = this.travFloorTex.wrapT = THREE.MirroredRepeatWrapping;
     this.travFloorTex.anisotropy = maxAniso;
     this.travFloorTex.colorSpace = THREE.SRGBColorSpace;
     this.travFloorTex.repeat.set(5, 5);
 
-    // 2. Corona 8K Wide-Plank European White Oak PBR (crisp plank bevels + satin sun sheen!)
-    this.oakFloorTex = loader.load('assets/corona-oak-plank.jpg', (tex) => {
+    // 2. Corona Wide-Plank European White Oak PBR (.webp)
+    this.oakFloorTex = loader.load('assets/corona-oak-plank.webp', (tex) => {
       const pbr = deriveCoronaPBRMaps(tex.image, { strength: 2.35, roughMin: 0.14, roughMax: 0.64, repeat: [5.5, 5.5], anisotropy: maxAniso });
       if (this.mats?.oakFloor) {
         this.mats.oakFloor.normalMap = pbr.normalMap;
@@ -307,7 +336,7 @@ export class WalkablePenthouseEngine {
     this.oakFloorTex.anisotropy = maxAniso;
     this.oakFloorTex.colorSpace = THREE.SRGBColorSpace;
 
-    this.oakMillworkTex = loader.load('assets/corona-oak-plank.jpg');
+    this.oakMillworkTex = loader.load('assets/corona-oak-plank.webp');
     this.oakMillworkTex.wrapS = THREE.MirroredRepeatWrapping;
     this.oakMillworkTex.wrapT = THREE.MirroredRepeatWrapping;
     this.oakMillworkTex.repeat.set(1.4, 2.2);
@@ -464,6 +493,15 @@ export class WalkablePenthouseEngine {
         clearcoatRoughness: 0.24,
         envMapIntensity: 1.45
       }),
+      brushedCopper: new THREE.MeshPhysicalMaterial({
+        color: 0xC87848,
+        roughness: 0.18,
+        metalness: 0.94,
+        anisotropy: 0.80,
+        clearcoat: 0.45,
+        clearcoatRoughness: 0.14,
+        envMapIntensity: 2.1
+      }),
       waterStream: new THREE.MeshPhysicalMaterial({
         color: 0xDAF6FF,
         transparent: true,
@@ -476,6 +514,51 @@ export class WalkablePenthouseEngine {
         envMapIntensity: 2.2
       })
     };
+
+    // Analytical Corona Room Corner GI & Furniture Contact Ambient Occlusion (0 extra passes!)
+    const injectInteriorCoronaGI = (mat) => {
+      mat.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vGiWorldPos;\nvarying vec3 vGiWorldNorm;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGiWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvGiWorldNorm = normalize(mat3(modelMatrix) * objectNormal);');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vGiWorldPos;\nvarying vec3 vGiWorldNorm;')
+          .replace(
+            '#include <aomap_fragment>',
+            `#include <aomap_fragment>
+            vec3 gp = vGiWorldPos;
+            // Floor-wall & ceiling-wall architectural corner crease occlusion
+            float aoFloor = smoothstep(0.0, 0.52, gp.y);
+            float aoCeil  = smoothstep(3.56, 3.02, gp.y);
+            float aoWest  = smoothstep(-6.12, -5.52, gp.x);
+            float aoEast  = smoothstep(8.42, 7.82, gp.x);
+            float aoMidZ  = smoothstep(0.0, 0.46, abs(gp.z - 3.80));
+            float aoBackZ = smoothstep(9.06, 8.48, gp.z);
+            float aoPartX = gp.z > 3.75 ? smoothstep(0.0, 0.44, abs(gp.x - 1.20)) : 1.0;
+
+            float wallProximity = (1.0 - aoWest) + (1.0 - aoEast) + (1.0 - aoMidZ) + (1.0 - aoBackZ) + (1.0 - aoPartX);
+            float vertProximity = (1.0 - aoFloor) + (1.0 - aoCeil);
+            float cornerCrease = clamp(1.0 - (wallProximity * 0.22 + vertProximity * 0.18 + wallProximity * vertProximity * 0.34), 0.48, 1.0);
+
+            // Kitchen island & back millwork plinth contact GI occlusion
+            float islDx = max(0.0, abs(gp.x - 5.10) - 1.66);
+            float islDz = max(0.0, abs(gp.z + 0.35) - 0.62);
+            float islAO = mix(0.56, 1.0, smoothstep(0.0, 0.42, length(vec2(islDx, islDz)) + gp.y * 1.4));
+            float millAO = (gp.x > 1.55 && gp.z < 3.75) ? mix(0.62, 1.0, smoothstep(2.96, 2.45, gp.z) + smoothstep(0.0, 0.45, gp.y)) : 1.0;
+            float totalGI_AO = cornerCrease * min(1.0, islAO) * min(1.0, millAO);
+
+            reflectedLight.indirectDiffuse *= totalGI_AO;
+            reflectedLight.indirectSpecular *= mix(0.52, 1.0, totalGI_AO);
+            // Warm Corona oak-floor bounce onto lower plaster walls
+            float bounceMask = smoothstep(1.6, 0.05, gp.y) * max(0.0, 1.0 - abs(vGiWorldNorm.y));
+            reflectedLight.indirectDiffuse += vec3(0.045, 0.028, 0.014) * bounceMask * totalGI_AO;`
+          );
+      };
+      return mat;
+    };
+    ['oakFloor', 'travertine', 'travertineFloor', 'flutedOak', 'flutedWalnut', 'plasterWall'].forEach((k) => {
+      if (this.mats[k]) injectInteriorCoronaGI(this.mats[k]);
+    });
   }
 
   _makeCoveMat(intensity = 1.65) {
@@ -518,9 +601,9 @@ export class WalkablePenthouseEngine {
 
     this.oceanCycloMat = new THREE.MeshBasicMaterial({
       map: horizonPano,
+      color: new THREE.Color(1.18, 1.14, 1.10),
       side: THREE.BackSide,
-      depthWrite: false,
-      toneMapped: false
+      depthWrite: false
     });
     this.cityCycloMat = this.oceanCycloMat;
     const fullCyclo = new THREE.Mesh(
@@ -995,10 +1078,24 @@ export class WalkablePenthouseEngine {
     this.scene.add(firebox);
 
     this.hearthFlames = [];
-    const flameMat = new THREE.MeshBasicMaterial({ color: 0xFF9D2E });
+    this.fireFlameMat = new THREE.ShaderMaterial({
+      vertexShader: FIRE_FLAME_VERTEX_SHADER,
+      fragmentShader: FIRE_FLAME_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uIntensity: { value: 1.0 }
+      }
+    });
+    const flameRibbonGeo = new THREE.PlaneGeometry(0.18, 0.28, 2, 6);
+    flameRibbonGeo.translate(0, 0.14, 0);
     for (let i = 0; i < 14; i++) {
-      const fl = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.22, 6), flameMat);
-      fl.position.set(-5.54, 0.74, -1.05 + i * 0.13);
+      const fl = new THREE.Mesh(flameRibbonGeo, this.fireFlameMat);
+      fl.position.set(-5.54, 0.64, -1.02 + i * 0.145);
+      fl.rotation.y = Math.PI * 0.5 + (i % 2 === 0 ? 0.22 : -0.22);
       this.scene.add(fl);
       this.hearthFlames.push({ mesh: fl, phase: i * 0.9 });
     }
@@ -1314,23 +1411,23 @@ export class WalkablePenthouseEngine {
     //  6) Brushed-Brass Smart Wall Light Panel
     // =========================================================================
 
-    // --- A. MONOLITHIC WATERFALL TRAVERTINE ISLAND (Center x = 5.1, z = -0.35) ---
+    // --- A. MONOLITHIC CHAMFERED WATERFALL TRAVERTINE ISLAND (Center x = 5.1, z = -0.35) ---
     const ix = 5.1, iz = -0.35, iw = 3.25, id = 1.18, ih = 0.94;
-    // Countertop with undermount sink basin recess
-    const counterL = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.08, id), this.mats.travertine);
-    counterL.position.set(ix - 1.035, ih - 0.04, iz);
-    const counterR = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.08, id), this.mats.travertine);
-    counterR.position.set(ix + 1.015, ih - 0.04, iz);
-    const counterF = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.08, 0.34), this.mats.travertine);
-    counterF.position.set(ix - 0.02, ih - 0.04, iz - 0.42);
-    const counterB = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.08, 0.34), this.mats.travertine);
-    counterB.position.set(ix - 0.02, ih - 0.04, iz + 0.42);
+    // Chamfered mitered travertine countertop slabs around undermount sink basin
+    const counterL = new THREE.Mesh(makeRoundedSlabGeo(1.18, id, 0.08, 0.025, 0.012), this.mats.travertine);
+    counterL.position.set(ix - 1.035, ih - 0.08, iz);
+    const counterR = new THREE.Mesh(makeRoundedSlabGeo(1.22, id, 0.08, 0.025, 0.012), this.mats.travertine);
+    counterR.position.set(ix + 1.015, ih - 0.08, iz);
+    const counterF = new THREE.Mesh(makeRoundedSlabGeo(0.87, 0.34, 0.08, 0.018, 0.010), this.mats.travertine);
+    counterF.position.set(ix - 0.02, ih - 0.08, iz - 0.42);
+    const counterB = new THREE.Mesh(makeRoundedSlabGeo(0.87, 0.34, 0.08, 0.018, 0.010), this.mats.travertine);
+    counterB.position.set(ix - 0.02, ih - 0.08, iz + 0.42);
 
-    // Waterfall mitered travertine side legs + front panel
-    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.09, ih, id), this.mats.travertine);
-    legL.position.set(ix - iw * 0.5 + 0.045, ih * 0.5, iz);
+    // Beveled waterfall mitered travertine side legs + front panel
+    const legL = new THREE.Mesh(makeRoundedSlabGeo(0.095, id, ih - 0.01, 0.02, 0.010), this.mats.travertine);
+    legL.position.set(ix - iw * 0.5 + 0.048, 0, iz);
     const legR = legL.clone();
-    legR.position.x = ix + iw * 0.5 - 0.045;
+    legR.position.x = ix + iw * 0.5 - 0.048;
     const frontApron = new THREE.Mesh(new THREE.BoxGeometry(iw - 0.18, ih - 0.08, 0.72), this.mats.travertine);
     frontApron.position.set(ix, (ih - 0.08) * 0.5, iz - 0.16);
 
@@ -1632,7 +1729,7 @@ export class WalkablePenthouseEngine {
       rack.position.set(0, ry, -0.02);
       ovenCol.add(rack);
       if (ri === 0) {
-        const pan = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.30), this.mats.cognacLeather);
+        const pan = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.30), this.mats.brushedCopper);
         pan.position.set(0, ry + 0.04, -0.02);
         ovenCol.add(pan);
       }
@@ -1716,8 +1813,8 @@ export class WalkablePenthouseEngine {
       this.scene.add(ring);
       this.inductionRings.push(ring);
     });
-    // Brushed-Copper Chef Stockpot on Front-Left Burner
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.10, 0.13, 20), this.mats.cognacLeather);
+    // Genuine Anisotropic Brushed-Copper Chef Stockpot on Front-Left Burner
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.10, 0.13, 24), this.mats.brushedCopper);
     pot.position.set(5.36, 1.02, 3.19);
     const potLid = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.018, 20), this.mats.brushedBrass);
     potLid.position.set(5.36, 1.09, 3.19);
@@ -1955,11 +2052,13 @@ export class WalkablePenthouseEngine {
     this.colliders.push({ minX: -2.75, maxX: -1.45, minZ: -6.15, maxZ: -4.95 });
 
     this.terraceFlames = [];
-    const tFlameMat = new THREE.MeshBasicMaterial({ color: 0xFFA133 });
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2;
-      const fl = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.28, 6), tFlameMat);
-      fl.position.set(-2.1 + Math.cos(a) * 0.14, 0.42, -5.55 + Math.sin(a) * 0.14);
+    const tRibbonGeo = new THREE.PlaneGeometry(0.18, 0.32, 2, 6);
+    tRibbonGeo.translate(0, 0.16, 0);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const fl = new THREE.Mesh(tRibbonGeo, this.fireFlameMat);
+      fl.position.set(-2.1 + Math.cos(a) * 0.12, 0.33, -5.55 + Math.sin(a) * 0.12);
+      fl.rotation.y = a;
       this.scene.add(fl);
       this.terraceFlames.push({ mesh: fl, phase: i * 1.1 });
     }
@@ -1988,20 +2087,21 @@ export class WalkablePenthouseEngine {
     walnutWall.position.set(4.85, this.ceilH * 0.5, 9.05);
     this.scene.add(walnutWall);
 
-    // Sleek Architectural Smoked-Silver Backlit Spa Mirror (ZERO blinding white washout!)
+    // True CubeCamera-Reflected Architectural Backlit Spa Mirror + Chamfered Vanity!
     const mirror = new THREE.Mesh(
       new THREE.BoxGeometry(3.1, 1.25, 0.04),
-      new THREE.MeshPhysicalMaterial({ color: 0x3A404A, roughness: 0.03, metalness: 0.96, clearcoat: 1.0, envMapIntensity: 0.95 })
+      new THREE.MeshPhysicalMaterial({ color: 0xD8DCE2, roughness: 0.015, metalness: 0.98, clearcoat: 1.0, envMapIntensity: 1.15 })
     );
     mirror.position.set(4.3, 1.78, 8.96);
+    this.spaMirrorMesh = mirror;
     const haloMat = this._makeCoveMat(0.95);
     const halo = new THREE.Mesh(new THREE.BoxGeometry(3.18, 1.32, 0.02), haloMat);
     halo.position.set(4.3, 1.78, 8.98);
     this.scene.add(halo, mirror);
 
-    // Floating Monolithic Roman Travertine Double Vanity (xCenter = 4.3, z = 8.55)
-    const vanity = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.36, 0.68), this.mats.travertine);
-    vanity.position.set(4.3, 0.78, 8.62);
+    // Floating Monolithic Chamfered Roman Travertine Double Vanity (xCenter = 4.3, z = 8.55)
+    const vanity = new THREE.Mesh(makeRoundedSlabGeo(3.2, 0.68, 0.36, 0.03, 0.014), this.mats.travertine);
+    vanity.position.set(4.3, 0.60, 8.62);
     vanity.castShadow = true;
     this.scene.add(vanity);
     this._addShadowDecal(4.3, 8.62, 3.4, 0.95);
@@ -2321,6 +2421,51 @@ export class WalkablePenthouseEngine {
       ry: 8 + uz * 80,
       rotDeg: -THREE.MathUtils.radToDeg(this.yaw)
     };
+
+    // Analytical Corona Room Corner GI & Furniture Contact Ambient Occlusion (0 extra passes!)
+    const injectInteriorCoronaGI = (mat) => {
+      mat.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vGiWorldPos;\nvarying vec3 vGiWorldNorm;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGiWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvGiWorldNorm = normalize(mat3(modelMatrix) * objectNormal);');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vGiWorldPos;\nvarying vec3 vGiWorldNorm;')
+          .replace(
+            '#include <aomap_fragment>',
+            `#include <aomap_fragment>
+            vec3 gp = vGiWorldPos;
+            // Floor-wall & ceiling-wall architectural corner crease occlusion
+            float aoFloor = smoothstep(0.0, 0.52, gp.y);
+            float aoCeil  = smoothstep(3.56, 3.02, gp.y);
+            float aoWest  = smoothstep(-6.12, -5.52, gp.x);
+            float aoEast  = smoothstep(8.42, 7.82, gp.x);
+            float aoMidZ  = smoothstep(0.0, 0.46, abs(gp.z - 3.80));
+            float aoBackZ = smoothstep(9.06, 8.48, gp.z);
+            float aoPartX = gp.z > 3.75 ? smoothstep(0.0, 0.44, abs(gp.x - 1.20)) : 1.0;
+
+            float wallProximity = (1.0 - aoWest) + (1.0 - aoEast) + (1.0 - aoMidZ) + (1.0 - aoBackZ) + (1.0 - aoPartX);
+            float vertProximity = (1.0 - aoFloor) + (1.0 - aoCeil);
+            float cornerCrease = clamp(1.0 - (wallProximity * 0.22 + vertProximity * 0.18 + wallProximity * vertProximity * 0.34), 0.48, 1.0);
+
+            // Kitchen island & back millwork plinth contact GI occlusion
+            float islDx = max(0.0, abs(gp.x - 5.10) - 1.66);
+            float islDz = max(0.0, abs(gp.z + 0.35) - 0.62);
+            float islAO = mix(0.56, 1.0, smoothstep(0.0, 0.42, length(vec2(islDx, islDz)) + gp.y * 1.4));
+            float millAO = (gp.x > 1.55 && gp.z < 3.75) ? mix(0.62, 1.0, smoothstep(2.96, 2.45, gp.z) + smoothstep(0.0, 0.45, gp.y)) : 1.0;
+            float totalGI_AO = cornerCrease * min(1.0, islAO) * min(1.0, millAO);
+
+            reflectedLight.indirectDiffuse *= totalGI_AO;
+            reflectedLight.indirectSpecular *= mix(0.52, 1.0, totalGI_AO);
+            // Warm Corona oak-floor bounce onto lower plaster walls
+            float bounceMask = smoothstep(1.6, 0.05, gp.y) * max(0.0, 1.0 - abs(vGiWorldNorm.y));
+            reflectedLight.indirectDiffuse += vec3(0.045, 0.028, 0.014) * bounceMask * totalGI_AO;`
+          );
+      };
+      return mat;
+    };
+    ['oakFloor', 'travertine', 'travertineFloor', 'flutedOak', 'flutedWalnut', 'plasterWall'].forEach((k) => {
+      if (this.mats[k]) injectInteriorCoronaGI(this.mats[k]);
+    });
   }
 
   setMainLights(on) {
@@ -2705,16 +2850,32 @@ export class WalkablePenthouseEngine {
     }
   }
 
+  setAdaptiveDpr(nextDpr) {
+    const isMob = window.matchMedia && (window.matchMedia('(pointer:coarse)').matches || window.innerWidth < 820);
+    const maxCap = this.qualityMode === 'smooth' ? 1.0 : (isMob ? 1.2 : 1.5);
+    const clamped = THREE.MathUtils.clamp(nextDpr, 0.75, maxCap);
+    if (Math.abs(clamped - this.dpr) < 0.04) return;
+    this.dpr = clamped;
+    this.renderer.setPixelRatio(this.dpr);
+    if (this.composer && this.composer.setPixelRatio) this.composer.setPixelRatio(this.dpr);
+    this.resize();
+  }
+
+  captureSnapshotDataURL(mime = 'image/jpeg', quality = 0.90) {
+    this.composer.render();
+    return this.renderer.domElement.toDataURL(mime, quality);
+  }
+
   setQualityMode(mode) {
     const smooth = mode === 'smooth';
     const isMob = window.matchMedia && (window.matchMedia('(pointer:coarse)').matches || window.innerWidth < 820);
     this.qualityMode = smooth ? 'smooth' : 'ultra';
     this.dpr = smooth
       ? Math.min(window.devicePixelRatio || 1, 1.0)
-      : Math.min(window.devicePixelRatio || 1, isMob ? 1.15 : 1.45);
+      : Math.min(window.devicePixelRatio || 1, isMob ? 1.2 : 1.5);
     if (this.bloomPass) this.bloomPass.enabled = !smooth;
-    if (this.vfbPass && this.vfbPass.uniforms.uGlare) {
-      this.vfbPass.uniforms.uGlare.value = smooth ? 0.05 : 0.10;
+    if (this.hdrPrePass && this.hdrPrePass.uniforms.uGlare) {
+      this.hdrPrePass.uniforms.uGlare.value = smooth ? 0.04 : 0.08;
     }
     this.renderer.setPixelRatio(this.dpr);
     if (this.composer && this.composer.setPixelRatio) this.composer.setPixelRatio(this.dpr);
@@ -2725,19 +2886,21 @@ export class WalkablePenthouseEngine {
   resize() {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
-    const dpr = this.dpr || Math.min(window.devicePixelRatio || 1, 1.75);
+    const dpr = this.dpr || Math.min(window.devicePixelRatio || 1, 1.5);
     const aspect = w / Math.max(1, h);
     this.camera.aspect = aspect;
-    // Widen vertical FOV on portrait mobile screens so interiors feel spacious rather than zoomed-in
     const baseFov = aspect < 0.85 ? THREE.MathUtils.clamp(76 - aspect * 18, 60, 74) : 56;
     if (!this._userZoomed) this.camera.fov = baseFov;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    const rtW = Math.max(1, Math.floor(w * dpr));
+    const rtH = Math.max(1, Math.floor(h * dpr));
+    if (this.msaaTarget) this.msaaTarget.setSize(rtW, rtH);
+    if (this.composer && this.composer.setPixelRatio) this.composer.setPixelRatio(dpr);
     this.composer.setSize(w, h);
-    if (this.vfbPass) this.vfbPass.uniforms.uResolution.value = [w * dpr, h * dpr];
-    if (this.msaaTarget) {
-      this.msaaTarget.setSize(Math.max(1, Math.floor(w * dpr)), Math.max(1, Math.floor(h * dpr)));
-    }
+    if (this.hdrPrePass) this.hdrPrePass.uniforms.uResolution.value = [rtW, rtH];
+    if (this.vfbPass) this.vfbPass.uniforms.uResolution.value = [rtW, rtH];
+    if (this.fxaaPass) this.fxaaPass.material.uniforms['resolution'].value.set(1 / rtW, 1 / rtH);
   }
 
   update(dt, elapsed) {
@@ -2859,86 +3022,87 @@ export class WalkablePenthouseEngine {
     });
 
     this.curtainProgress += ((this.curtainsClosed ? 1 : 0) - this.curtainProgress) * mechDamp;
-    const subDt = Math.min(0.022, dt);
-    const windPower = this.balconyDoorsOpen ? 1.35 : 0.28;
-    this.curtainMeshes.forEach((cm) => {
-      cm.mesh.scale.x = 1 + this.curtainProgress * 3.2;
-      cm.mesh.position.x = cm.baseX + cm.dir * this.curtainProgress * 1.40;
+    // Skip CPU Verlet curtain solver when player is inside Cinema or Spa back rooms (z > 3.9)!
+    if (this.pos.z <= 3.9 || this.dollhouseMode) {
+      const subDt = Math.min(0.022, dt);
+      const windPower = this.balconyDoorsOpen ? 1.35 : 0.28;
+      this.curtainMeshes.forEach((cm) => {
+        cm.mesh.scale.x = 1 + this.curtainProgress * 3.2;
+        cm.mesh.position.x = cm.baseX + cm.dir * this.curtainProgress * 1.40;
 
-      // REAL-TIME 2D VERLET CLOTH SOLVER (weighted brass-beaded floor hem + organic terrace breeze + 4 constraint iterations)
-      const pos = cm.geo.attributes.position;
-      const arr = pos.array;
-      const prev = cm.prev;
-      const rest = cm.rest;
-      const pinned = cm.pinned;
-      const cols = cm.cols, rows = cm.rows, stride = cols + 1;
-      const count = stride * (rows + 1);
-      const dt2 = subDt * subDt;
+        const pos = cm.geo.attributes.position;
+        const arr = pos.array;
+        const prev = cm.prev;
+        const rest = cm.rest;
+        const pinned = cm.pinned;
+        const cols = cm.cols, rows = cm.rows, stride = cols + 1;
+        const count = stride * (rows + 1);
+        const dt2 = subDt * subDt;
 
-      for (let idx = 0; idx < count; idx++) {
-        if (pinned[idx]) continue;
-        const i3 = idx * 3;
-        const x = arr[i3], y = arr[i3 + 1], z = arr[i3 + 2];
-        const vx = (x - prev[i3]) * 0.94;
-        const vy = (y - prev[i3 + 1]) * 0.94;
-        const vz = (z - prev[i3 + 2]) * 0.94;
-        prev[i3] = x; prev[i3 + 1] = y; prev[i3 + 2] = z;
+        for (let idx = 0; idx < count; idx++) {
+          if (pinned[idx]) continue;
+          const i3 = idx * 3;
+          const x = arr[i3], y = arr[i3 + 1], z = arr[i3 + 2];
+          const vx = (x - prev[i3]) * 0.94;
+          const vy = (y - prev[i3 + 1]) * 0.94;
+          const vz = (z - prev[i3 + 2]) * 0.94;
+          prev[i3] = x; prev[i3 + 1] = y; prev[i3 + 2] = z;
 
-        const rIdx = Math.floor(idx / stride);
-        const rFrac = rIdx / rows;
-        const isWeightedHem = rIdx === rows;
-        // Weighted Belgian sheer hem hangs gracefully near the oak floor while mid-fabric billows softly!
-        const bellyProfile = Math.sin(rFrac * Math.PI * 0.88);
-        const gust = (
-          Math.sin(elapsed * 2.0 + x * 2.8 + y * 1.5 + cm.phase) * 0.62 +
-          Math.cos(elapsed * 3.4 - y * 2.4 + cm.phase) * 0.34 +
-          0.26
-        ) * windPower * (isWeightedHem ? 0.36 : (0.35 + 0.65 * bellyProfile));
-        const sideSway = Math.sin(elapsed * 1.4 + y * 1.7 + cm.phase) * 0.16 * windPower;
-        const pleatRestoreZ = (rest[i3 + 2] - z) * 2.2;
-        const grav = isWeightedHem ? -22.0 : -11.5;
+          const rIdx = Math.floor(idx / stride);
+          const rFrac = rIdx / rows;
+          const isWeightedHem = rIdx === rows;
+          const bellyProfile = Math.sin(rFrac * Math.PI * 0.88);
+          const gust = (
+            Math.sin(elapsed * 2.0 + x * 2.8 + y * 1.5 + cm.phase) * 0.62 +
+            Math.cos(elapsed * 3.4 - y * 2.4 + cm.phase) * 0.34 +
+            0.26
+          ) * windPower * (isWeightedHem ? 0.36 : (0.35 + 0.65 * bellyProfile));
+          const sideSway = Math.sin(elapsed * 1.4 + y * 1.7 + cm.phase) * 0.16 * windPower;
+          const pleatRestoreZ = (rest[i3 + 2] - z) * 2.2;
+          const grav = isWeightedHem ? -22.0 : -11.5;
 
-        arr[i3]     = x + vx + sideSway * dt2;
-        arr[i3 + 1] = y + vy + grav * dt2;
-        arr[i3 + 2] = THREE.MathUtils.clamp(z + vz + (gust + pleatRestoreZ) * dt2, -0.18, 0.34);
-      }
+          arr[i3]     = x + vx + sideSway * dt2;
+          arr[i3 + 1] = y + vy + grav * dt2;
+          arr[i3 + 2] = THREE.MathUtils.clamp(z + vz + (gust + pleatRestoreZ) * dt2, -0.18, 0.34);
+        }
 
-      const sX = cm.segX, sY = cm.segY;
-      for (let iter = 0; iter < 3; iter++) {
-        for (let r = 0; r <= rows; r++) {
-          for (let c = 0; c <= cols; c++) {
-            const idx = r * stride + c;
-            const i3 = idx * 3;
-            if (r < rows) {
-              const j = (r + 1) * stride + c, j3 = j * 3;
-              const dx = arr[j3] - arr[i3], dy = arr[j3 + 1] - arr[i3 + 1], dz = arr[j3 + 2] - arr[i3 + 2];
-              const d = Math.hypot(dx, dy, dz) || 0.0001;
-              const diff = (d - sY) / d;
-              if (pinned[idx]) {
-                arr[j3] -= dx * diff; arr[j3 + 1] -= dy * diff; arr[j3 + 2] -= dz * diff;
-              } else {
-                const h = diff * 0.5;
-                arr[i3] += dx * h; arr[i3 + 1] += dy * h; arr[i3 + 2] += dz * h;
-                arr[j3] -= dx * h; arr[j3 + 1] -= dy * h; arr[j3 + 2] -= dz * h;
+        const sX = cm.segX, sY = cm.segY;
+        for (let iter = 0; iter < 3; iter++) {
+          for (let r = 0; r <= rows; r++) {
+            for (let c = 0; c <= cols; c++) {
+              const idx = r * stride + c;
+              const i3 = idx * 3;
+              if (r < rows) {
+                const j = (r + 1) * stride + c, j3 = j * 3;
+                const dx = arr[j3] - arr[i3], dy = arr[j3 + 1] - arr[i3 + 1], dz = arr[j3 + 2] - arr[i3 + 2];
+                const d = Math.hypot(dx, dy, dz) || 0.0001;
+                const diff = (d - sY) / d;
+                if (pinned[idx]) {
+                  arr[j3] -= dx * diff; arr[j3 + 1] -= dy * diff; arr[j3 + 2] -= dz * diff;
+                } else {
+                  const h = diff * 0.5;
+                  arr[i3] += dx * h; arr[i3 + 1] += dy * h; arr[i3 + 2] += dz * h;
+                  arr[j3] -= dx * h; arr[j3 + 1] -= dy * h; arr[j3 + 2] -= dz * h;
+                }
               }
-            }
-            if (c < cols) {
-              const j = idx + 1, j3 = j * 3;
-              const dx = arr[j3] - arr[i3], dy = arr[j3 + 1] - arr[i3 + 1], dz = arr[j3 + 2] - arr[i3 + 2];
-              const d = Math.hypot(dx, dy, dz) || 0.0001;
-              const diff = (d - sX) / d;
-              if (!pinned[idx] && !pinned[j]) {
-                const h = diff * 0.45;
-                arr[i3] += dx * h; arr[i3 + 1] += dy * h; arr[i3 + 2] += dz * h;
-                arr[j3] -= dx * h; arr[j3 + 1] -= dy * h; arr[j3 + 2] -= dz * h;
+              if (c < cols) {
+                const j = idx + 1, j3 = j * 3;
+                const dx = arr[j3] - arr[i3], dy = arr[j3 + 1] - arr[i3 + 1], dz = arr[j3 + 2] - arr[i3 + 2];
+                const d = Math.hypot(dx, dy, dz) || 0.0001;
+                const diff = (d - sX) / d;
+                if (!pinned[idx] && !pinned[j]) {
+                  const h = diff * 0.45;
+                  arr[i3] += dx * h; arr[i3 + 1] += dy * h; arr[i3 + 2] += dz * h;
+                  arr[j3] -= dx * h; arr[j3 + 1] -= dy * h; arr[j3 + 2] -= dz * h;
+                }
               }
             }
           }
         }
-      }
-      pos.needsUpdate = true;
-      cm.geo.computeVertexNormals();
-    });
+        pos.needsUpdate = true;
+        cm.geo.computeVertexNormals();
+      });
+    }
 
     // REAL-TIME 2-BONE ANALYTICAL IK SOLVER FOR SCULPTURAL BRASS ARCHITECT LAMP
     if (this.ikLamp) {
@@ -3015,22 +3179,13 @@ export class WalkablePenthouseEngine {
       }
     });
 
-    // Fireplaces & 4K Home Cinema Projection
-    this.hearthLight.intensity = this.fireplaceOn ? 2.0 + Math.sin(elapsed * 14) * 0.35 : 0;
-    this.hearthFlames.forEach((fl) => {
-      fl.mesh.visible = this.fireplaceOn;
-      if (this.fireplaceOn) {
-        fl.mesh.scale.y = 0.75 + Math.sin(elapsed * 16 + fl.phase) * 0.35;
-      }
-    });
+    // Volumetric FBM Fireplaces & 4K Home Cinema Projection
+    if (this.fireFlameMat) this.fireFlameMat.uniforms.uTime.value = elapsed;
+    this.hearthLight.intensity = this.fireplaceOn ? 2.0 + Math.sin(elapsed * 11) * 0.24 : 0;
+    this.hearthFlames.forEach((fl) => { fl.mesh.visible = this.fireplaceOn; });
 
-    this.terraceFireLight.intensity = this.terraceFireOn ? 1.7 + Math.cos(elapsed * 12) * 0.3 : 0;
-    this.terraceFlames.forEach((fl) => {
-      fl.mesh.visible = this.terraceFireOn;
-      if (this.terraceFireOn) {
-        fl.mesh.scale.y = 0.75 + Math.cos(elapsed * 15 + fl.phase) * 0.32;
-      }
-    });
+    this.terraceFireLight.intensity = this.terraceFireOn ? 1.7 + Math.cos(elapsed * 9.5) * 0.22 : 0;
+    this.terraceFlames.forEach((fl) => { fl.mesh.visible = this.terraceFireOn; });
 
     if (this.cinemaPlaying) {
       this._drawCinemaFrame(elapsed);

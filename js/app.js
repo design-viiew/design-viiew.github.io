@@ -288,6 +288,7 @@ import {
       const tex = texLoader.load(SCENES[key].src);
       tex.minFilter = THREE.LinearFilter;
       tex.magFilter = THREE.LinearFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
       roomTextures[key] = tex;
     });
     intRenderer = new THREE.WebGLRenderer({ canvas: intGlCanvas, antialias: false, powerPreference: 'high-performance' });
@@ -985,32 +986,36 @@ import {
     if (room === 'exterior' || !Object.hasOwn(SCENES, room)) {
       enterExterior(false);
       if (tower3D && !h.includes('orbit=') && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        // Trigger smooth Zoom-Through-Clouds intro on tour.html exterior entry!
+        // Trigger High-Altitude Volumetric Cloud-Sea Dive straight down to Burj Al Waha!
         tower3D.autoOrbit = false;
         const crownTop = tower3D.podiumH + tower3D.totalFloors * tower3D.floorH;
-        tower3D.radius = 122; tower3D.targetRadius = 96;
-        tower3D.polar = 1.02; tower3D.targetPolar = 1.43;
-        tower3D.azimuth = 1.72; tower3D.targetAzimuth = 1.24;
-        tower3D.lookY = crownTop + 4; tower3D.targetLookY = 23.8;
-        tower3D.setCameraFov(52);
+        const portrait = window.innerWidth < 820 && window.innerHeight > window.innerWidth;
+        const heroR = portrait ? 166 : 132;
+        const heroY = portrait ? 32.5 : 35.0;
+        const heroFov = portrait ? 44 : 36;
+        tower3D.radius = 248; tower3D.targetRadius = heroR;
+        tower3D.polar = 0.74; tower3D.targetPolar = 1.42;
+        tower3D.azimuth = 1.84; tower3D.targetAzimuth = 1.24;
+        tower3D.lookY = crownTop + 26; tower3D.targetLookY = heroY;
+        tower3D.camera.fov = 58; tower3D.setCameraFov(58);
+        tower3D.camera.updateProjectionMatrix();
         tower3D.setCloudDiveProgress(0.0);
         const startT = performance.now();
-        const diveDur = 2300;
+        const diveDur = 3300;
         const diveStep = (now) => {
-          if (state.mode !== 'exterior' || !tower3D || tower3D.cloudDiveProgress >= 0.99) return;
+          if (state.mode !== 'exterior' || !tower3D || tower3D.cloudDiveProgress >= 0.995) return;
           const p = Math.min(1, (now - startT) / diveDur);
           tower3D.setCloudDiveProgress(p);
-          if (p > 0.72) tower3D.setCameraFov(38);
+          tower3D.setCameraFov(58 + (heroFov - 58) * p);
           if (p < 1) requestAnimationFrame(diveStep);
           else {
+            tower3D.setCloudDiveProgress(1.0);
             tower3D.autoOrbit = true;
-            prewarmInterior();
           }
         };
         requestAnimationFrame(diveStep);
       } else {
         if (!isNaN(orb) && tower3D) tower3D.setOrbitDegrees(orb);
-        setTimeout(prewarmInterior, 800);
       }
     } else {
       enterWalkableInterior(room, state.activeFloor, false);

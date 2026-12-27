@@ -34,7 +34,7 @@ const thumbs = rooms.map(([id, name], i) => {
   const b = document.createElement('button');
   b.title = name;
   b.setAttribute('aria-label', name);
-  b.innerHTML = '<img alt="' + name + '" src="assets/' + id + '.webp">';
+  b.innerHTML = '<img loading="lazy" decoding="async" alt="' + name + '" src="assets/' + id + '.webp">';
   b.onclick = () => showRoom(i);
   $('#thumbs').append(b);
   return b;

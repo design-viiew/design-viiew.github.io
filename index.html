@@ -12,7 +12,9 @@
 <meta name="theme-color" content="#120f0c">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"></noscript>
 <link rel="stylesheet" href="css/store.css">
 <link rel="stylesheet" href="css/building.css">
 <link rel="stylesheet" href="css/premium.css">
@@ -23,9 +25,6 @@
 <link rel="api-catalog" href="/.well-known/api-catalog" type="application/linkset+json">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"ProfessionalService","name":"Design View","url":"https://design-viiew.github.io/","description":"Walkable browser-based 3D architectural tours for apartments, villas and towers.","sameAs":["https://www.instagram.com/design.viiew/","https://www.tiktok.com/@design.viiew"]}</script>
-<script defer src="js/store.js"></script>
-<script defer src="js/premium.js"></script>
-<script defer src="js/webmcp.js"></script>
 <script type="importmap">
   {
     "imports": {
@@ -34,12 +33,23 @@
     }
   }
 </script>
+<link rel="modulepreload" href="js/vendor/three/build/three.module.js">
+<link rel="modulepreload" href="js/building.js">
+<link rel="modulepreload" href="js/tower3d.js">
+<link rel="modulepreload" href="js/shaders.js">
+<link rel="modulepreload" href="js/pbr-textures.js">
+<script defer src="js/store.js"></script>
+<script defer src="js/premium.js"></script>
+<script defer src="js/webmcp.js"></script>
 <script type="module">
   if (!new URLSearchParams(location.search).has('stills')) {
-    import('./js/building.js').catch(() => document.documentElement.classList.remove('loading-tower'));
+    import('./js/building.js').catch(() => {
+      document.documentElement.classList.remove('loading-tower');
+      document.querySelector('.tower-poster')?.classList.add('gone');
+    });
   }
 </script>
-<style>.loading-tower #home{height:100svh;background:radial-gradient(ellipse at 50% 24%,#1d2b4f 0%,#121622 56%,#0d0c0b 100%)}</style>
+<style>.loading-tower #home{height:100svh;background:linear-gradient(180deg,#0b142c 0%,#1c2a4d 28%,#4e4260 56%,#9f6d65 80%,#d99968 100%)}</style>
 <script>if(!new URLSearchParams(location.search).has("stills")) document.documentElement.classList.add("loading-tower")</script>
 </head>
 <body>
@@ -52,13 +62,36 @@
 
 <a class="skip-preview" href="#rooms">Skip to room previews</a>
 <main>
-  <!-- 1. LIVE PHOTOREAL 3D BURJ AL WAHA & LIVING DUBAI HILLS HERO (PURE SCROLL FLOOR DESCENT) -->
+  <!-- 1. LIVE PHOTOREAL 3D BURJ AL WAHA & LIVING DUBAI HILLS HERO (INSTANT VOLUMETRIC SKY-DIVE INTRO) -->
   <div id="home">
-    <div class="tower-poster"><div>
-      <span class="eyebrow">Design View · Burj Al Waha</span>
-      <p role="status">Entering the skyline…</p>
-      <a class="still-link" href="#rooms">Skip to rooms ↓</a>
-    </div></div>
+    <div class="tower-poster" aria-label="Descending through volumetric clouds into Burj Al Waha">
+      <canvas id="intro-sky-canvas" aria-hidden="true"></canvas>
+      <div class="intro-sky-vignette" aria-hidden="true"></div>
+      <div class="intro-sky-inner">
+        <div class="intro-brand-badge">
+          <svg aria-hidden="true"><use href="#mark"/></svg>
+          <span>Design View · Burj Al Waha · Dubai Hills</span>
+        </div>
+        <p class="intro-sky-title" role="status">Dive into <em>the unbuilt.</em></p>
+        <div class="intro-telemetry">
+          <span class="intro-live-dot" aria-hidden="true"></span>
+          <span id="intro-status-text">Descending through volumetric clouds</span>
+          <span class="intro-sep" aria-hidden="true">·</span>
+          <span id="intro-alt-val">+420M</span>
+        </div>
+        <div class="intro-progress-track" aria-hidden="true">
+          <div id="intro-progress-fill" class="intro-progress-fill"></div>
+        </div>
+        <div class="intro-sky-controls">
+          <div class="intro-q-group" role="group" aria-label="Visual quality mode">
+            <button type="button" data-intro-quality="smooth" aria-pressed="true">Smooth</button>
+            <button type="button" data-intro-quality="ultra" aria-pressed="false">High Quality</button>
+          </div>
+          <a class="still-link" href="#rooms">Skip to rooms ↓</a>
+        </div>
+      </div>
+    </div>
+    <script src="js/intro-sky.js"></script>
     <section id="building" hidden>
       <div id="webgl"></div>
 
@@ -73,11 +106,15 @@
 
       <div class="building-foot">
         <div class="dv-hero-hud">
-          <div class="dv-pill-group" role="group" aria-label="Time of day and weather">
-            <button type="button" data-tod="0.22" data-weather="clear" aria-pressed="false">Day</button>
-            <button type="button" data-tod="0.72" data-weather="clear" aria-pressed="true">Dusk</button>
-            <button type="button" data-tod="0.95" data-weather="clear" aria-pressed="false">Night</button>
-            <button type="button" data-tod="0.86" data-weather="rain" aria-pressed="false">Storm</button>
+          <div class="dv-hud-row">
+            <div class="dv-pill-group" role="group" aria-label="Time of day and weather">
+              <button type="button" data-tod="0.22" data-weather="clear" aria-pressed="false">Day</button>
+              <button type="button" data-tod="0.72" data-weather="clear" aria-pressed="true">Dusk</button>
+              <button type="button" data-tod="0.95" data-weather="clear" aria-pressed="false">Night</button>
+              <button type="button" data-tod="0.86" data-weather="rain" aria-pressed="false">Storm</button>
+            </div>
+            <button id="hero-quality-toggle" type="button" class="dv-quality-pill" aria-pressed="false" title="Switch between Smooth 60 FPS and High Quality Corona mode">Smooth</button>
+            <button id="resetCamera" type="button" class="dv-replay-btn" aria-label="Replay cloud intro" title="Replay cloud intro">⟲</button>
           </div>
           <div class="dv-pill-group" data-role="cam" role="group" aria-label="Camera angle">
             <button type="button" data-cam="hero" aria-pressed="true">Full View</button>
@@ -85,7 +122,6 @@
             <button type="button" data-cam="crown" aria-pressed="false">Crown</button>
             <button type="button" data-cam="cityview" aria-pressed="false">Skyline</button>
           </div>
-          <button id="resetCamera" type="button" class="dv-replay-btn" aria-label="Replay cloud intro" title="Replay cloud intro">⟲</button>
         </div>
 
         <div class="floor-controls">
@@ -100,7 +136,7 @@
 
   <!-- 2. WALKABLE INTERIORS DECK -->
   <section class="hero" id="rooms" tabindex="-1">
-    <div class="backdrop"><img id="scene" src="assets/reception.webp" loading="eager" alt="Burj Al Waha living room overlooking Dubai Hills"></div>
+    <div class="backdrop"><img id="scene" src="assets/reception.webp" loading="lazy" decoding="async" alt="Burj Al Waha living room overlooking Dubai Hills"></div>
     <header>
       <a class="logo" href="index.html#home"><svg><use href="#mark"/></svg>Design View</a>
       <nav id="nav">

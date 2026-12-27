@@ -40,7 +40,7 @@ import {
 import {
   createCoronaHDRIEnvironment,
   createBrushedCopperMaps,
-  createArchitecturalCurtainWallMaps,
+  createCurtainWallNormalMap,
   createOliveFoliageClusterTexture,
   deriveCoronaPBRMaps,
   createCobblestoneMaps,
@@ -258,13 +258,20 @@ export class ParametricTowerEngine {
     this.stackingPlanOn = false;
     this._stackingStatusFn = null;
     this._solarCustom = null;
+    this.worldPlus = null;
+    this._worldPlusDeferred = true;
+    this._frameNum = 0;
+    this._bindEvents();
+  }
 
+  ensureWorldPlus() {
+    if (this.worldPlus || !this._worldPlusDeferred) return;
+    this._worldPlusDeferred = false;
     try {
       this.worldPlus = buildWorldPlus(this, { progressive: true });
     } catch (e) {
       console.warn('world-plus skipped:', e);
     }
-    this._bindEvents();
   }
 
   requestShadowUpdate() {
@@ -274,7 +281,7 @@ export class ParametricTowerEngine {
   _getEnvMap(key) {
     if (this.envMaps[key]) return this.envMaps[key];
     const tMap = { day: 0.22, dusk: 0.72, night: 0.95 };
-    this.envMaps[key] = createCoronaHDRIEnvironment(this.renderer, tMap[key] ?? 0.72);
+    this.envMaps[key] = createCoronaHDRIEnvironment(this.renderer, tMap[key] ?? 0.72, { width: 256, height: 128 });
     return this.envMaps[key];
   }
 
@@ -363,7 +370,7 @@ export class ParametricTowerEngine {
     this.composer.addPass(this.fxaaPass);
 
     this.envMaps = {
-      dusk: createCoronaHDRIEnvironment(this.renderer, 0.72)
+      dusk: createCoronaHDRIEnvironment(this.renderer, 0.72, { width: 256, height: 128 })
     };
     this.envTexture = this.envMaps.dusk;
     this.scene.environment = this.envTexture;
@@ -434,7 +441,7 @@ export class ParametricTowerEngine {
     this.stoneNormalTex = createStoneMicroNormalMap();
     this.stoneNormalTex.anisotropy = maxA;
     this.copperMaps = createBrushedCopperMaps();
-    this.curtainWallMaps = createArchitecturalCurtainWallMaps();
+    this.curtainWallMaps = { normalMap: createCurtainWallNormalMap() };
     this.cobbleMaps = createCobblestoneMaps();
     this.voronoiStoneMaps = createVoronoiStoneMaps();
     this.turfTex = createGolfTurfTexture();
@@ -453,6 +460,7 @@ export class ParametricTowerEngine {
   _injectCoronaArchitecturalAO(mat, mode = 'facade') {
     const pH = this.podiumH.toFixed(2);
     const fH = this.floorH.toFixed(2);
+    mat.customProgramCacheKey = () => 'dv-corona-arch-ao-' + mode;
     mat.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vAoWorldPos;\nvarying vec3 vAoWorldNorm;')
@@ -822,28 +830,28 @@ export class ParametricTowerEngine {
     this.cloudDiveProgress = THREE.MathUtils.clamp(progress, 0, 1);
     const p = this.cloudDiveProgress;
 
-    // 1. Horizontal Volumetric Cloud-Sea Strata: sunlit cumulus ocean parting cleanly along camera-to-crown sightline!
-    const slabFade = 1.0 - THREE.MathUtils.smoothstep(p, 0.42, 0.86);
-    const clearingRadius = THREE.MathUtils.lerp(46, 210, THREE.MathUtils.smoothstep(p, 0.0, 0.70));
+    // 1. Horizontal Volumetric Cloud-Sea Strata: plush sunlit cumulus ocean parting softly along camera-to-crown sightline!
+    const slabFade = 1.0 - THREE.MathUtils.smoothstep(p, 0.44, 0.90);
+    const clearingRadius = THREE.MathUtils.lerp(42, 224, THREE.MathUtils.smoothstep(p, 0.0, 0.74));
     if (this.cloudSlabMats) {
       for (let i = 0; i < this.cloudSlabMats.length; i++) {
-        this.cloudSlabMats[i].uniforms.uOpacity.value = slabFade * 0.88;
+        this.cloudSlabMats[i].uniforms.uOpacity.value = slabFade * 0.92;
         this.cloudSlabMats[i].uniforms.uClearingR.value = clearingRadius;
       }
     }
 
     // 2. Sculpted 3D Cumulus Cloud Volumes framing the left/right edges of the descent corridor
-    const bankFade = 1.0 - THREE.MathUtils.smoothstep(p, 0.46, 0.90);
+    const bankFade = 1.0 - THREE.MathUtils.smoothstep(p, 0.48, 0.94);
     if (this.cloudMats) {
       for (let i = 0; i < this.cloudMats.length; i++) {
-        this.cloudMats[i].uniforms.uOpacity.value = bankFade * 0.58;
+        this.cloudMats[i].uniforms.uOpacity.value = bankFade * 0.64;
       }
     }
 
-    // 3. Subtle Volumetric Cloud-Core Vapor Kiss (keeps Burj Al Waha crisp & readable throughout dive!)
+    // 3. Silky Golden Cloud-Core Atmospheric Bloom as camera glides through the cloud deck
     if (this.vfbPass && this.vfbPass.uniforms.uCloudImmersion) {
-      const enterBell = THREE.MathUtils.smoothstep(p, 0.12, 0.32) * (1.0 - THREE.MathUtils.smoothstep(p, 0.36, 0.64));
-      this.vfbPass.uniforms.uCloudImmersion.value = enterBell * 0.08;
+      const enterBell = THREE.MathUtils.smoothstep(p, 0.08, 0.30) * (1.0 - THREE.MathUtils.smoothstep(p, 0.34, 0.68));
+      this.vfbPass.uniforms.uCloudImmersion.value = enterBell * 0.11;
     }
 
     if (this.cloudGroup) {
@@ -1551,9 +1559,12 @@ export class ParametricTowerEngine {
 
     const injectTrue3DInteriorMapping = (mat, roomSeedOffset = 0.0) => {
       if (isXray || isVoronoi) return mat;
+      // CRITICAL: share 1 compiled WebGL program across all 7 glass materials via uniform uRoomSeed (cuts cold compile by ~4s!)
+      mat.customProgramCacheKey = () => 'dv-corona-3d-room-v1';
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uInteriorGlow = sharedUni.uInteriorGlow;
         shader.uniforms.uTimeNorm = sharedUni.uTimeNorm;
+        shader.uniforms.uRoomSeed = { value: roomSeedOffset };
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPosP;\nvarying vec3 vWorldNormP;')
           .replace(
@@ -1566,6 +1577,7 @@ export class ParametricTowerEngine {
             `#include <common>
             uniform float uInteriorGlow;
             uniform float uTimeNorm;
+            uniform float uRoomSeed;
             varying vec3 vWorldPosP;
             varying vec3 vWorldNormP;
 
@@ -1689,7 +1701,7 @@ export class ParametricTowerEngine {
             `vec3 viewDirGlass = normalize(cameraPosition - vWorldPosP);
              float fresnelGlass = 0.12 + 0.86 * pow(1.0 - max(0.0, dot(normalize(vWorldNormP), viewDirGlass)), 3.8);
              float roomLitAmt = 0.0;
-             vec3 room3DCol = evalCorona3DRoom(vWorldPosP, vWorldNormP, cameraPosition, ${roomSeedOffset.toFixed(2)}, roomLitAmt);
+             vec3 room3DCol = evalCorona3DRoom(vWorldPosP, vWorldNormP, cameraPosition, uRoomSeed, roomLitAmt);
              // At grazing angles Low-E champagne glass reflects sky/clouds like a mirror; straight-on shows 3D room depth!
              vec3 glassBaseTint = vec3(0.088, 0.118, 0.148);
              diffuseColor.rgb *= mix(room3DCol * 0.72 + glassBaseTint * 0.28, glassBaseTint, fresnelGlass * 0.74);`
@@ -2991,6 +3003,11 @@ export class ParametricTowerEngine {
 
   update(dt, elapsed, floorStatusFn) {
     if (!this.active) return;
+    this._frameNum++;
+    // Mount villas, palms & skyline immediately on frame 3 (while still high above clouds) so nothing ever pops in during the dive!
+    if (this._worldPlusDeferred && this._frameNum >= 3) {
+      this.ensureWorldPlus();
+    }
 
     if (this.autoOrbit && this.hoveredFloor === null) {
       this.targetAzimuth += dt * (this.orbitSpeed ?? 0.10);

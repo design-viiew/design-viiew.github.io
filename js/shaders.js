@@ -264,17 +264,17 @@ export const VOLUMETRIC_CLOUD_SLAB_FRAGMENT_SHADER = /* glsl */ `
     float along = max(0.0, dot(rel, sightDir));
     float rayDist = length(rel - sightDir * along);
     float towerClear = min(rayDist, length(p.xz) * 0.85);
-    float clearing = smoothstep(0.55, 1.28, (towerClear + 28.0 * (mass - 0.5)) / max(24.0, uClearingR));
-    return smoothstep(0.42, 0.74, mass) * profile * clearing;
+    float clearing = smoothstep(0.45, 1.38, (towerClear + 32.0 * (mass - 0.5)) / max(24.0, uClearingR));
+    return smoothstep(0.36, 0.78, mass) * profile * clearing;
   }
   void main() {
     if (uOpacity < 0.004) discard;
     vec3 dir = normalize(vWorldPos - uCameraPos);
     if (abs(dir.y) < 0.012) discard;
-    float ta = (146.0 - uCameraPos.y) / dir.y;
-    float tb = (58.0 - uCameraPos.y) / dir.y;
+    float ta = (148.0 - uCameraPos.y) / dir.y;
+    float tb = (56.0 - uCameraPos.y) / dir.y;
     float entry = max(4.0, min(ta, tb));
-    float leave = min(560.0, max(ta, tb));
+    float leave = min(580.0, max(ta, tb));
     if (leave <= entry + 1.0) discard;
     float stride = (leave - entry) / float(CLOUD_STEPS);
     float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -284,28 +284,28 @@ export const VOLUMETRIC_CLOUD_SLAB_FRAGMENT_SHADER = /* glsl */ `
     float night = smoothstep(0.76, 0.95, uTimeNorm);
     vec3 sun = normalize(uSunDir);
     float cosT = max(0.0, dot(dir, sun));
-    float phase = pow(cosT, 6.0) * 0.65 + pow(cosT, 22.0) * 1.15;
+    float phase = pow(cosT, 4.5) * 0.72 + pow(cosT, 18.0) * 1.25;
     for (int i = 0; i < CLOUD_STEPS; i++) {
       vec3 p = uCameraPos + dir * (entry + stride * (float(i) + jitter));
       float den = cloud(p);
-      if (den < 0.012) continue;
-      float sunOcc = cloud(p + sun * 14.0) * 1.25 + cloud(p + sun * 32.0) * 0.85;
+      if (den < 0.010) continue;
+      float sunOcc = cloud(p + sun * 14.0) * 1.15 + cloud(p + sun * 32.0) * 0.78;
       float visibility = exp(-sunOcc);
-      float powder = 1.0 - exp(-den * 3.2);
-      float top = smoothstep(60.0, 142.0, p.y);
-      vec3 shadeDay = mix(vec3(0.42, 0.54, 0.72), vec3(0.84, 0.89, 0.95), top);
-      vec3 shadeDusk = mix(vec3(0.22, 0.25, 0.42), vec3(0.72, 0.56, 0.62), top);
+      float powder = 1.0 - exp(-den * 2.8);
+      float top = smoothstep(58.0, 144.0, p.y);
+      vec3 shadeDay = mix(vec3(0.46, 0.58, 0.76), vec3(0.88, 0.92, 0.97), top);
+      vec3 shadeDusk = mix(vec3(0.24, 0.27, 0.44), vec3(0.78, 0.61, 0.66), top);
       vec3 shade = mix(shadeDay, shadeDusk, dusk);
-      vec3 light = mix(vec3(1.16, 1.14, 1.08), vec3(1.48, 0.94, 0.56), dusk);
-      vec3 radiance = shade + light * visibility * (0.48 + 0.64 * powder) * (0.58 + 0.42 * top + phase * 0.55);
-      float absorb = 1.0 - exp(-den * stride * 0.056 * uOpacity);
+      vec3 light = mix(vec3(1.18, 1.15, 1.08), vec3(1.52, 0.98, 0.60), dusk);
+      vec3 radiance = shade + light * visibility * (0.50 + 0.62 * powder) * (0.60 + 0.40 * top + phase * 0.58);
+      float absorb = 1.0 - exp(-den * stride * 0.048 * uOpacity);
       sum += trans * absorb * mix(radiance, radiance * vec3(0.09, 0.14, 0.26), night);
       trans *= 1.0 - absorb;
       if (trans < 0.04) break;
     }
-    // Soft height fade near cloud base so exiting the cloud deck is silky smooth (zero 1-frame pop!)
-    float exitSoft = smoothstep(42.0, 68.0, uCameraPos.y);
-    float alpha = (1.0 - trans) * mix(0.35, 1.0, exitSoft);
+    // Velvety height & edge feathering near cloud base so diving out of clouds feels silky smooth!
+    float exitSoft = smoothstep(38.0, 72.0, uCameraPos.y);
+    float alpha = (1.0 - trans) * mix(0.28, 1.0, exitSoft);
     if (alpha < 0.006) discard;
     gl_FragColor = vec4(sum / max(0.001, 1.0 - trans), alpha);
   }
@@ -372,16 +372,17 @@ export const CLOUD_BANK_FRAGMENT_SHADER = /* glsl */ `
 
   float cloudDensityAt(vec2 uv, vec3 wPos) {
     vec2 p = uv * 2.0 - 1.0;
-    float yBias = p.y < 0.0 ? p.y * 1.45 : p.y * 0.95;
-    float radial = length(vec2(p.x * 0.90, yBias + 0.08));
-    if (radial > 1.04) return 0.0;
+    float yBias = p.y < 0.0 ? p.y * 1.38 : p.y * 0.92;
+    float radial = length(vec2(p.x * 0.92, yBias + 0.06));
+    if (radial > 1.0) return 0.0;
 
-    float baseMask = smoothstep(1.02, 0.18, radial);
-    vec3 q = wPos * 0.026 + vec3(uTime * 0.024 + uSeed * 3.7, uSeed * 1.9, uTime * 0.012);
+    // Ultra-soft feathered volumetric radial envelope (ZERO billboard edges!)
+    float baseMask = pow(smoothstep(1.0, 0.08, radial), 1.25);
+    vec3 q = wPos * 0.024 + vec3(uTime * 0.022 + uSeed * 3.7, uSeed * 1.9, uTime * 0.011);
     float shape = cumulus3D(q);
-    float fineErode = noise3D(q * 3.4 - vec3(uTime * 0.04, 0.0, 0.0));
-    float raw = baseMask * (0.36 + 0.95 * shape) - (1.0 - baseMask) * 0.22 - fineErode * 0.14;
-    return smoothstep(0.22, 0.70, raw);
+    float fineErode = noise3D(q * 3.2 - vec3(uTime * 0.036, 0.0, 0.0));
+    float raw = baseMask * (0.40 + 0.92 * shape) - (1.0 - baseMask) * 0.26 - fineErode * 0.12;
+    return smoothstep(0.18, 0.76, raw);
   }
 
   void main() {

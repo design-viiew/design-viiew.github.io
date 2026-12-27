@@ -1,9 +1,9 @@
 /* Design View service worker: offline shell + cached assets */
-const V = 'dv-v20';
+const V = 'dv-v21';
 const SHELL = [
   './', 'index.html', 'projects.html', 'tour.html',
   'css/store.css', 'css/building.css', 'css/premium.css', 'css/styles.css', 'css/tour-plus.css',
-  'js/store.js', 'js/premium.js', 'js/webmcp.js', 'assets/burj-al-waha-720x960.webp',
+  'js/intro-sky.js', 'js/store.js', 'js/premium.js', 'js/webmcp.js', 'assets/burj-al-waha-720x960.webp',
   'assets/dubai-hills-dusk-pano.webp', 'assets/corona-travertine.webp', 'assets/corona-oak-plank.webp'
 ];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting())); });

@@ -10,8 +10,9 @@ let flyDownActive = false;
 let flyDownStart = 0;
 let heroRevealed = false;
 let scrollFloorProgress = 0;
-// Cinematic 3.5s High-Altitude Zoom-In Volumetric Cloud-Sea Dive straight to Burj Al Waha!
-const FLY_DOWN_DURATION = 4200;
+// Cinematic 3.8s Silky Volumetric Cloud-Sea Dive straight to Burj Al Waha!
+const FLY_DOWN_DURATION = 3800;
+const emitIntro = (progress, labelText) => window.dispatchEvent(new CustomEvent('dv:intro-progress', { detail: { progress, label: labelText } }));
 const label = (n) => String(n).padStart(2, '0');
 let flight = null;
 
@@ -254,8 +255,8 @@ function draw(now) {
     flyFrameCount++;
     if (flyFrameCount >= 2 && flyDownStart === 0) flyDownStart = now;
     const tRaw = flyDownStart === 0 ? 0 : Math.min(1, (now - flyDownStart) / FLY_DOWN_DURATION);
-    // Smooth cinematic acceleration into clouds + silky quintic architectural deceleration onto tower!
-    const e = tRaw*tRaw*(3-2*tRaw);
+    // Continuous aerial glide from instant sky intro + velvety cubic-quintic deceleration onto Burj Al Waha!
+    const e = 1 - Math.pow(1 - tRaw, 2.75);
 
     const startR = isPortraitMobile() ? 248 : 226;
     const frontR = getHeroRadius();
@@ -270,7 +271,7 @@ function draw(now) {
     engine.setCameraFov(54 + (heroFov - 54) * e);
     engine.setCloudDiveProgress(tRaw);
 
-    if (tRaw >= 0.52) setHeroRevealed(true);
+    if (tRaw >= 0.42) setHeroRevealed(true);
     if (tRaw >= 1) {
       flyDownActive = false;
       engine.setCloudDiveProgress(1.0);
@@ -295,11 +296,13 @@ function fallback() {
   window.removeEventListener('scroll', scrollTower);
   if (stage.querySelector('header')) get('rooms').prepend(stage.querySelector('header'));
   document.documentElement.classList.remove('loading-tower');
+  document.querySelector('.tower-poster')?.classList.add('gone');
   stage.hidden = true;
   section.classList.remove('live');
 }
 
 try {
+  emitIntro(0.32, 'Sculpting Burj Al Waha & golden atmosphere');
   stage.hidden = false;
   engine = new ParametricTowerEngine(host, {
     onFloorHover: hover,
@@ -315,6 +318,7 @@ try {
   engine.orbitSpeed = 0;
   engine.setTimeOfDay(0.72);
   align();
+  emitIntro(0.68, 'Warming volumetric cloud shaders');
   const entryHash = location.hash;
   let userScrolled = false;
   const markScrolled = () => { userScrolled = true; };
@@ -323,6 +327,7 @@ try {
   await prepareScene(engine).catch(error => console.warn('Shader warmup skipped', error));
   navigationEvents.forEach(name => window.removeEventListener(name, markScrolled));
   align();
+  emitIntro(0.96, 'Breaking through the cloud deck');
 
   const requested = Number(new URLSearchParams(location.search).get('floor'));
 
@@ -344,6 +349,7 @@ try {
   const previousScroll = scrollY;
   section.classList.add('live');
   document.documentElement.classList.remove('loading-tower');
+  window.dispatchEvent(new CustomEvent('dv:intro-dismiss'));
   document.documentElement.classList.add('dv-ready');
   window.dispatchEvent(new CustomEvent('dv:tower-ready'));
   stage.prepend(document.querySelector('header'));
@@ -378,6 +384,21 @@ try {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     startCloudDive();
   };
+
+  // Sync Smooth / High Quality (Ultra) toggle on homepage hero + starting screen
+  const heroQBtn = get('hero-quality-toggle');
+  const applyQuality = (mode) => {
+    const next = mode === 'ultra' ? 'ultra' : 'smooth';
+    try { localStorage.setItem('dv-quality', next); } catch {}
+    if (engine && engine.qualityMode !== next) engine.setQualityMode(next);
+    if (heroQBtn) {
+      heroQBtn.setAttribute('aria-pressed', String(next === 'ultra'));
+      heroQBtn.textContent = next === 'ultra' ? 'High Quality' : 'Smooth';
+    }
+  };
+  applyQuality(engine.qualityMode);
+  if (heroQBtn) heroQBtn.onclick = () => applyQuality(engine.qualityMode === 'ultra' ? 'smooth' : 'ultra');
+  window.addEventListener('dv:quality-change', (e) => applyQuality(e.detail));
 
   document.querySelectorAll('[data-tod]').forEach((btn) => {
     btn.addEventListener('click', () => {

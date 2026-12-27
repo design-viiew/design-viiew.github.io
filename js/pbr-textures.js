@@ -992,6 +992,32 @@ export function createBrushedCopperMaps() {
   return { map: mk(aCan, true), roughnessMap: mk(rCan, false), normalMap: mk(nCan, false) };
 }
 
+export function createCurtainWallNormalMap() {
+  const w = 256, h = 128;
+  const rng = mulberry32(202607);
+  const nrm = document.createElement('canvas'); nrm.width = w; nrm.height = h;
+  const nCtx = nrm.getContext('2d');
+  nCtx.fillStyle = '#8080FF'; nCtx.fillRect(0, 0, w, h);
+  const rows = 4, cols = 12, cw = w / cols, rh = h / rows;
+  for (let r = 0; r < rows; r++) {
+    const y0 = r * rh;
+    for (let c = 0; c < cols; c++) {
+      const x0 = c * cw;
+      const tiltX = 124 + Math.floor(rng() * 9);
+      const tiltY = 124 + Math.floor(rng() * 9);
+      nCtx.fillStyle = `rgb(${tiltX},${tiltY},254)`;
+      nCtx.fillRect(x0 + 1, y0 + 1, cw - 2, rh - 2);
+      nCtx.fillStyle = 'rgb(192,128,236)'; nCtx.fillRect(x0 + 1, y0, 1, rh);
+      nCtx.fillStyle = 'rgb(64,128,236)';  nCtx.fillRect(x0 + cw - 1, y0, 1, rh);
+      nCtx.fillStyle = 'rgb(128,192,236)'; nCtx.fillRect(x0, y0 + 1, cw, 1);
+    }
+  }
+  const t = new THREE.CanvasTexture(nrm);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
 export function createArchitecturalCurtainWallMaps() {
   const w = 1024, h = 512;
   const rng = mulberry32(202607);

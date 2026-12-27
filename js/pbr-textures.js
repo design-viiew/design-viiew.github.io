@@ -289,7 +289,7 @@ export function deriveCoronaPBRMaps(image, {
   rotation = 0,
   anisotropy = 8
 } = {}) {
-  const size = 512;
+  const size = image.naturalWidth >= 1024 ? 1024 : 512;
   const srcCan = document.createElement('canvas');
   srcCan.width = srcCan.height = size;
   const sCtx = srcCan.getContext('2d');
@@ -499,7 +499,7 @@ export function createOliveFoliageClusterTexture() {
 // 6. INTERIOR CORONA TEXTURES (Bouclé Fabric, Hand-Knotted Wool Rug, Copper)
 // ============================================================================
 export function createBoucleFabricMaps() {
-  const size = 256;
+  const size = 512;
   const rng = mulberry32(412);
   const aCan = document.createElement('canvas'); aCan.width = aCan.height = size;
   const aCtx = aCan.getContext('2d');
@@ -511,9 +511,9 @@ export function createBoucleFabricMaps() {
   nCtx.fillStyle = '#8080FF';
   nCtx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 6800; i++) {
+  for (let i = 0; i < 26800; i++) {
     const x = rng() * size, y = rng() * size, r = 1.1 + rng() * 2.1;
-    const v = 208 + Math.floor(rng() * 40);
+    const v = 180 + Math.floor(rng() * 68);
     aCtx.fillStyle = `rgb(${v},${v - 9},${v - 20})`;
     aCtx.beginPath(); aCtx.arc(x, y, r, 0, Math.PI * 2); aCtx.fill();
 

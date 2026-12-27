@@ -7,6 +7,7 @@
 // ============================================================================
 
 import * as THREE from 'three';
+import { buildGarden } from './sky-garden.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -68,6 +69,10 @@ export class WalkablePenthouseEngine {
     this.callbacks = callbacks;
     this.active = false;
     this.eyeHeight = 1.64;
+    this.seated = false;
+    this.stepDistance = 0;
+    this.tvOn = false;
+    this.walkGoal = null;
 
     // Player First-Person Position & Smooth Walk/Look Targets
     // Floorplan coordinates (in meters):
@@ -144,6 +149,7 @@ export class WalkablePenthouseEngine {
     this._buildSkyTerrace();
     this._buildMonolithicSpa();
     this._buildPrivateHomeCinema();
+    this._buildLivingTV();
     this._buildVolumetricSunbeams();
     this._buildFloorWalkCursor();
     this._allInteractMeshes = [];
@@ -247,7 +253,7 @@ export class WalkablePenthouseEngine {
     this.vfbPass = new ShaderPass(CORONA_VFB_SHADER);
     this.vfbPass.uniforms.uResolution.value = [rtW, rtH];
     this.vfbPass.uniforms.uSharpness.value = 0.28;
-    this.vfbPass.uniforms.uContrast.value = 1.06;
+    this.vfbPass.uniforms.uContrast.value = 1.14;
     this.vfbPass.uniforms.uSaturation.value = 1.04;
     this.vfbPass.uniforms.uWarmth.value = 0.018;
     this.vfbPass.uniforms.uVignette.value = 0.13;
@@ -277,7 +283,7 @@ export class WalkablePenthouseEngine {
     this.sunLight.shadow.camera.top = 12;
     this.sunLight.shadow.camera.bottom = -6;
     this.sunLight.shadow.bias = -0.00025;
-    this.sunLight.shadow.normalBias = 0.016;
+    this.sunLight.shadow.normalBias = 0.009;
     this.scene.add(this.sunLight);
 
     // Cool sky window bounce from panoramic -Z glazing (authentic warm-sun vs cool-sky Corona depth!)
@@ -324,6 +330,15 @@ export class WalkablePenthouseEngine {
     // 2. Corona Wide-Plank European White Oak PBR (.webp)
     this.oakFloorTex = loader.load('assets/corona-oak-plank.webp', (tex) => {
       const pbr = deriveCoronaPBRMaps(tex.image, { strength: 2.35, roughMin: 0.14, roughMax: 0.64, repeat: [5.5, 5.5], anisotropy: maxAniso });
+      const grain = pbr.roughnessMap.clone();
+      grain.repeat.copy(this.oakMillworkTex.repeat);
+      grain.rotation = Math.PI / 2;
+      for (const mat of Object.values(this.mats)) {
+        if (mat.map !== this.oakMillworkTex) continue;
+        mat.roughnessMap = grain;
+        mat.roughness = .78;
+        mat.needsUpdate = true;
+      }
       if (this.mats?.oakFloor) {
         this.mats.oakFloor.normalMap = pbr.normalMap;
         this.mats.oakFloor.roughnessMap = pbr.roughnessMap;
@@ -667,9 +682,7 @@ export class WalkablePenthouseEngine {
     // 2. TRUE ARCHITECTURAL RECESSED COFFERED CEILING & WARM COVE SOFFITS (tagged in ceilingGroup for Dollhouse cutaway!)
     this.ceilingGroup = new THREE.Group();
     this.scene.add(this.ceilingGroup);
-    const ceilMain = new THREE.Mesh(new THREE.BoxGeometry(15.4, 0.24, 17.2), this.mats.plasterWall);
-    ceilMain.position.set(1.1, H + 0.12, 1.0);
-    this.ceilingGroup.add(ceilMain);
+    buildGarden(this);
 
     // Stepped perimeter plaster soffit frames creating genuine 3D recessed ceiling trays (matches reception.jpg!)
     const soffitH = 0.24;
@@ -943,7 +956,7 @@ export class WalkablePenthouseEngine {
     for (let i = 0; i < eCount; i++) {
       const onTerrace = i >= 140;
       if (!onTerrace) {
-        ePos[i * 3] = -5.50 + (Math.random() - 0.5) * 0.14;
+        ePos[i * 3] = -5.37 + (Math.random() - 0.5) * 0.075;
         ePos[i * 3 + 1] = 0.72 + Math.random() * 0.08;
         ePos[i * 3 + 2] = -0.2 + (Math.random() - 0.5) * 1.7;
       } else {
@@ -1090,11 +1103,11 @@ export class WalkablePenthouseEngine {
         uIntensity: { value: 1.0 }
       }
     });
-    const flameRibbonGeo = new THREE.PlaneGeometry(0.18, 0.28, 2, 6);
+    const flameRibbonGeo = new THREE.PlaneGeometry(0.185, 0.28, 2, 6);
     flameRibbonGeo.translate(0, 0.14, 0);
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 23; i++) {
       const fl = new THREE.Mesh(flameRibbonGeo, this.fireFlameMat);
-      fl.position.set(-5.54, 0.64, -1.02 + i * 0.145);
+      fl.position.set(-5.36, 0.64, -1.02 + i * 0.088 + .018*Math.sin(i*7.4));
       fl.rotation.y = Math.PI * 0.5 + (i % 2 === 0 ? 0.22 : -0.22);
       this.scene.add(fl);
       this.hearthFlames.push({ mesh: fl, phase: i * 0.9 });
@@ -1141,14 +1154,35 @@ export class WalkablePenthouseEngine {
     sofaGroup.add(plinth1, plinth2);
 
     // Three plush beveled seat modules along back run + two side chaise modules (ZERO sharp Lego edges!)
-    const seatModGeo = makeRoundedSlabGeo(1.02, 1.04, 0.38, 0.16, 0.09);
+    // Round the edges continuously and crown each upholstered panel.
+    function cushion(w,d,h,r,loose=false) {
+      const g=new THREE.BoxGeometry(w,h,d,24,16,20);
+      const pos=g.attributes.position, normal=g.attributes.normal;
+      const half=new THREE.Vector3(w,h,d).multiplyScalar(.5);
+      const core=half.clone().addScalar(-r), min=core.clone().negate();
+      const p=new THREE.Vector3(), q=p.clone(), n=p.clone();
+      for(let i=0;i<pos.count;i++){
+        p.fromBufferAttribute(pos,i);
+        q.copy(p).clamp(min,core);
+        n.subVectors(p,q).normalize();
+        const x=p.x/half.x,y=p.y/half.y,z=p.z/half.z;
+        const crown=(1-x*x)*(1-z*z)*Math.abs(n.y)+(1-y*y)*((1-x*x)*Math.abs(n.z)+(1-z*z)*Math.abs(n.x));
+        const fold=loose ? .007*Math.sin(x*18+y*4)*Math.pow(Math.abs(y),4):0;
+        p.copy(q).addScaledVector(n,r+crown*(loose ? .066:.021)+fold);
+        pos.setXYZ(i,p.x,p.y+h/2,p.z);
+        normal.setXYZ(i,n.x,n.y,n.z);
+      }
+      g.computeVertexNormals();
+      return g;
+    }
+    const seatModGeo = cushion(1.02, 1.04, 0.38, 0.13);
     [-3.12, -2.08, -1.04].forEach((sx) => {
       const m = new THREE.Mesh(seatModGeo, this.mats.boucleCream);
       m.position.set(sx, 0.06, 1.35);
       m.castShadow = true; m.receiveShadow = true;
       sofaGroup.add(m);
     });
-    const sideModGeo = makeRoundedSlabGeo(1.04, 0.98, 0.38, 0.16, 0.09);
+    const sideModGeo = cushion(1.04, 0.98, 0.38, 0.13);
     [0.32, -0.66].forEach((sz) => {
       const m = new THREE.Mesh(sideModGeo, this.mats.boucleCream);
       m.position.set(-1.02, 0.06, sz);
@@ -1157,24 +1191,24 @@ export class WalkablePenthouseEngine {
     });
 
     // Plump rounded backrests & curved armrest bolster
-    const backModGeo = makeRoundedSlabGeo(1.00, 0.34, 0.44, 0.14, 0.09);
+    const backModGeo = cushion(1.00, 0.34, 0.44, 0.135);
     [-3.10, -2.08, -1.06].forEach((bx) => {
       const b = new THREE.Mesh(backModGeo, this.mats.boucleCream);
       b.position.set(bx, 0.36, 1.72);
       b.castShadow = true; b.receiveShadow = true;
       sofaGroup.add(b);
     });
-    const sideBackGeo = makeRoundedSlabGeo(0.32, 1.92, 0.44, 0.14, 0.09);
+    const sideBackGeo = cushion(0.32, 1.92, 0.44, 0.135);
     const sb = new THREE.Mesh(sideBackGeo, this.mats.boucleCream);
     sb.position.set(-0.56, 0.36, 0.34);
-    sb.castShadow = true;
-    const armBolster = new THREE.Mesh(makeRoundedSlabGeo(0.30, 1.04, 0.46, 0.13, 0.08), this.mats.boucleCream);
+    sb.receiveShadow = sb.castShadow = true;
+    const armBolster = new THREE.Mesh(cushion(0.30, 1.04, 0.46, 0.13), this.mats.boucleCream);
     armBolster.position.set(-3.60, 0.18, 1.35);
     armBolster.castShadow = true;
     sofaGroup.add(sb, armBolster);
 
     // Accent oatmeal linen throw cushions nestled against sofa backrest (matches reception.jpg!)
-    const pillowGeo = makeRoundedSlabGeo(0.42, 0.16, 0.40, 0.10, 0.06);
+    const pillowGeo = cushion(0.47, 0.17, 0.45, 0.078, true);
     [
       [-2.95, 0.42, 1.48, 0.22, -0.18],
       [-1.32, 0.42, 1.46, -0.25, -0.16],
@@ -1183,12 +1217,18 @@ export class WalkablePenthouseEngine {
     ].forEach(([px, py, pz, ry, rx]) => {
       const p = new THREE.Mesh(pillowGeo, this.mats.linenPillow);
       p.position.set(px, py, pz);
-      p.rotation.set(rx, ry, 0);
-      p.castShadow = true;
+      p.rotation.set(-rx, ry, .11*Math.sin(px*9), 'YXZ');
+      p.receiveShadow = p.castShadow = true;
       sofaGroup.add(p);
     });
 
     this.scene.add(sofaGroup);
+    this._registerInteractable({
+      id:'sofa', title:'Living room sofa', pos:new THREE.Vector3(-2.08,.47,1.35),
+      radius:2.4, meshes:sofaGroup.children,
+      getActionText:() => this.seated ? 'Stand up' : 'Sit and face the fireplace',
+      onInteract:() => this.toggleSeat()
+    });
     this._addShadowDecal(-2.1, 1.35, 3.6, 1.45);
     this._addShadowDecal(-0.98, 0.32, 1.45, 2.35);
     this.colliders.push(
@@ -1225,7 +1265,8 @@ export class WalkablePenthouseEngine {
 
     // 3. 3-TIER SPARKLING FLUTED-CRYSTAL & BRUSHED-BRASS CHANDELIER (matches reception.jpg!)
     const chandGroup = new THREE.Group();
-    chandGroup.position.set(-2.5, this.ceilH, -0.05);
+    chandGroup.position.set(1.38, this.ceilH, 2.12);
+    chandGroup.scale.setScalar(.73);
     const canopy = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.04, 18), this.mats.brushedBrass);
     canopy.position.y = -0.02;
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.72, 10), this.mats.brushedBrass);
@@ -1268,7 +1309,7 @@ export class WalkablePenthouseEngine {
     this.scene.add(chandGroup);
 
     const recLight = new THREE.PointLight(0xFFD599, 1.15, 12);
-    recLight.position.set(-2.5, this.ceilH - 0.95, -0.05);
+    recLight.position.set(1.38, this.ceilH - 0.68, 2.12);
     this.scene.add(recLight);
     this.mainLightList.push({ light: recLight, base: 1.15 });
 
@@ -1316,7 +1357,7 @@ export class WalkablePenthouseEngine {
   // =========================================================================
   _buildIKArchitectLamp() {
     // Prominent sculptural placement between bouclé sofa arm & Roman travertine fireplace
-    const basePos = new THREE.Vector3(-3.98, 0, 0.78);
+    const basePos = new THREE.Vector3(-3.97, 0, 2.12);
     const group = new THREE.Group();
     group.position.copy(basePos);
 
@@ -2282,10 +2323,69 @@ export class WalkablePenthouseEngine {
     });
   }
 
-  _drawCinemaFrame(t) {
-    const ctx = this.cinemaCtx;
+  _buildLivingTV() {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(.068,1.08,1.89),
+      new THREE.MeshStandardMaterial({color:0x161618,metalness:.72,roughness:.27}));
+    panel.position.set(-5.445,1.83,-.2);
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 288;
+    this.tvCtx = canvas.getContext('2d');
+    this.tvTex = new THREE.CanvasTexture(canvas);
+    this.tvTex.colorSpace = THREE.SRGBColorSpace;
+    this.tvTex.generateMipmaps = false;
+    this.tvTex.minFilter = THREE.LinearFilter;
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.83,1.03),
+      new THREE.MeshBasicMaterial({map:this.tvTex}));
+    screen.position.set(-5.407,1.83,-.2);
+    screen.rotation.y = Math.PI/2;
+    this.scene.add(panel,screen);
+    this.tvCtx.fillStyle = '#091019';
+    this.tvCtx.fillRect(0,0,512,288);
+    this._registerInteractable({id:'living-tv',title:'Living room TV',
+      meshes:[screen,panel],pos:screen.position.clone(),radius:4.6,
+      getActionText:()=>this.tvOn ? 'Turn off TV' : 'Turn on TV',
+      onInteract:()=>this.toggleTV()});
+  }
+
+  toggleTV() {
+    this.tvOn = !this.tvOn;
+    if (!this.tvOn) {
+      this.tvCtx.fillStyle = '#091019';
+      this.tvCtx.fillRect(0,0,512,288);
+      this.tvTex.needsUpdate = true;
+    }
+    this.callbacks.onStateChange?.('tv',this.tvOn,this.tvOn ? 'TV on' : 'TV off');
+  }
+
+  stopWalking() {
+    for (const k of Object.keys(this.keys)) this.keys[k] = false;
+    this.joyVec.x = this.joyVec.y = 0;
+    this.walkGoal = null;
+    this.stepDistance = 0;
+  }
+
+  toggleSeat() {
+    this.gardenIntro = null;
+    if (this.dollhouseMode) this.setDollhouseMode(false);
+    this.stopWalking();
+    this.seated = !this.seated;
+    this.eyeHeight = this.seated ? 1.12 : 1.64;
+    if (this.seated) {
+      this.targetPos.set(-2.08,1.12,1.26);
+      this.targetYaw = Math.atan2(3.33,1.46);
+      this.targetPitch = .068;
+    } else {
+      this.targetPos.set(-4.34,1.64,1.12);
+      this.targetYaw = .30;
+      this.targetPitch = -.08;
+    }
+    this.callbacks.onStateChange?.('seat',this.seated,this.seated ? 'Seated · Select the TV or fireplace' : 'Standing');
+  }
+
+  _drawCinemaFrame(t, tv = false) {
+    const ctx = tv ? this.tvCtx : this.cinemaCtx;
     if (!ctx) return;
-    if (!this.cinemaPlaying) {
+    if (!tv && !this.cinemaPlaying) {
       ctx.fillStyle = '#0D0E12';
       ctx.fillRect(0, 0, 512, 288);
       ctx.strokeStyle = 'rgba(245, 158, 11, 0.28)';
@@ -2333,7 +2433,7 @@ export class WalkablePenthouseEngine {
       ctx.closePath();
       ctx.fill();
     });
-    this.cinemaTex.needsUpdate = true;
+    (tv ? this.tvTex : this.cinemaTex).needsUpdate = true;
   }
 
   _buildVolumetricSunbeams() {
@@ -2377,15 +2477,21 @@ export class WalkablePenthouseEngine {
   // PUBLIC ROOM TELEPORT & INTERACTIVE APPLIANCE TOGGLES
   // =========================================================================
   teleportToRoom(roomKey, withGlide = false) {
+    this.stopWalking();
+    this.seated = false;
+    this.eyeHeight = 1.64;
     // Magazine-grade architectural diagonal compositions showcasing full room depth + Dubai sunset panorama!
     const presets = {
-      reception: { x: 0.92,  z: 2.75,  yaw: 0.62,  pitch: -0.06 },
+      reception: { x: 0.48, z: 2.34, yaw: 0.57, pitch: .085 },
       kitchen:   { x: 1.92,  z: -2.05, yaw: -2.32, pitch: -0.06 },
       terrace:   { x: -3.95, z: -5.25, yaw: -1.32, pitch: -0.04 },
       spa:       { x: 2.38,  z: 4.95,  yaw: -2.52, pitch: -0.05 },
       cinema:    { x: -5.15, z: 4.65,  yaw: -2.56, pitch: -0.03 }
     };
     const p = presets[roomKey] || presets.reception;
+    this.gardenIntro = roomKey === 'reception' && withGlide && !this.seenGarden ? 0 : null;
+    document.body.classList.toggle('garden-intro', this.gardenIntro !== null);
+    if (roomKey === 'reception') this.seenGarden = true;
     if (roomKey === 'terrace' && !this.balconyDoorsOpen) {
       this.balconyDoorsOpen = true;
     }
@@ -2599,6 +2705,7 @@ export class WalkablePenthouseEngine {
   }
 
   setDollhouseMode(on) {
+    if (on && this.seated) this.toggleSeat();
     this.dollhouseMode = !!on;
     if (this.ceilingGroup) this.ceilingGroup.visible = !this.dollhouseMode;
     if (this.dollhouseMode) {
@@ -2661,8 +2768,11 @@ export class WalkablePenthouseEngine {
     const dayCol = new THREE.Color(0xFFF6E8);
     const sunsetCol = new THREE.Color(0xFFB460);
     const nightCol = new THREE.Color(0x305298);
-    this.sunLight.color.copy(dayCol).lerp(sunsetCol, sunsetW).lerp(nightCol, nightW);
-    this.sunLight.intensity = THREE.MathUtils.lerp(2.35, 0.22, nightW);
+    this.sunLight.target.position.set(-2.55,0,.12);
+    if (!this.sunLight.target.parent) this.scene.add(this.sunLight.target);
+    this.sunLight.position.set(1.3 + 3.2 * (this.timeNorm-.5),17,-6.2);
+    this.sunLight.color.copy(dayCol).lerp(sunsetCol, sunsetW*.58).lerp(nightCol, nightW);
+    this.sunLight.intensity = THREE.MathUtils.lerp(3.15, 0.12, nightW);
     this.hemiLight.intensity = THREE.MathUtils.lerp(0.40, 0.18, nightW);
     if (this.skyPortalLight) {
       this.skyPortalLight.intensity = THREE.MathUtils.lerp(0.52, 0.16, nightW);
@@ -2710,6 +2820,11 @@ export class WalkablePenthouseEngine {
   }
 
   _bindEvents() {
+    const stopIntro = () => { this.gardenIntro = null; document.body.classList.remove('garden-intro'); };
+    window.addEventListener('pointerdown', e => { if (!e.target.closest?.('#restore-hud-btn')) stopIntro(); }, true);
+    window.addEventListener('keydown', stopIntro, true);
+    window.addEventListener('wheel', stopIntro, {passive:true});
+    window.addEventListener('blur', () => this.stopWalking());
     let dragging = false;
     let didDrag = false;
     let sx = 0, sy = 0;
@@ -2835,9 +2950,9 @@ export class WalkablePenthouseEngine {
       if (spec) {
         // If user clicked an appliance from across the room (> 2.9m away), walk right up to it AND operate it!
         const dist = this.pos.distanceTo(spec.pos);
-        if (dist > 2.9) {
+        if (dist > 2.9 && !this.seated && !['sofa','living-tv','reception_fireplace'].includes(id)) {
           const dir = new THREE.Vector3().subVectors(this.pos, spec.pos).setY(0).normalize();
-          this._tryMoveTo(spec.pos.x + dir.x * 1.45, spec.pos.z + dir.z * 1.45);
+          this.walkGoal = spec.pos.clone().addScaledVector(dir, 1.45);
         }
         spec.onInteract();
         return;
@@ -2847,8 +2962,11 @@ export class WalkablePenthouseEngine {
     // Otherwise Click-on-Floor Smooth Walk (or drop straight inside when clicking from Dollhouse!)
     const floorHits = this.raycaster.intersectObjects(this.floorMeshes, false);
     if (floorHits.length > 0 && floorHits[0].distance < 40) {
-      this._tryMoveTo(floorHits[0].point.x, floorHits[0].point.z);
-      if (this.dollhouseMode) this.setDollhouseMode(false);
+      if (this.seated) this.toggleSeat();
+      if (this.dollhouseMode) {
+        this._tryMoveTo(floorHits[0].point.x, floorHits[0].point.z);
+        this.setDollhouseMode(false);
+      } else this.walkGoal = floorHits[0].point.clone();
     }
   }
 
@@ -2921,11 +3039,14 @@ export class WalkablePenthouseEngine {
       this.camera.lookAt(cx, 0.6, cz);
     } else {
       // 1. First-Person WASD / Arrow / On-Screen Walk Pad Movement
-      const speed = (this.keys.shift ? 4.8 : 3.1) * dt;
+      const speed = (this.keys.shift ? 1.85 : 1.28) * dt;
+      const startX = this.targetPos.x, startZ = this.targetPos.z;
       let fwd = (this.keys.w || this.keys.up ? 1 : 0) - (this.keys.s || this.keys.down ? 1 : 0) + this.joyVec.y;
       let strafe = (this.keys.d || this.keys.right ? 1 : 0) - (this.keys.a || this.keys.left ? 1 : 0) + this.joyVec.x;
 
       if (Math.abs(fwd) > 0.01 || Math.abs(strafe) > 0.01) {
+        if (this.seated) this.toggleSeat();
+        this.walkGoal = null;
         const len = Math.hypot(fwd, strafe);
         if (len > 1) { fwd /= len; strafe /= len; }
         const sinY = Math.sin(this.yaw);
@@ -2933,19 +3054,48 @@ export class WalkablePenthouseEngine {
         const dx = (-sinY * fwd + cosY * strafe) * speed;
         const dz = (-cosY * fwd - sinY * strafe) * speed;
         this._tryMoveTo(this.targetPos.x + dx, this.targetPos.z + dz);
+      } else if (this.walkGoal && !this.seated) {
+        const x = this.walkGoal.x - startX, z = this.walkGoal.z - startZ;
+        const distance = Math.hypot(x,z);
+        if (distance < .04) this.walkGoal = null;
+        else {
+          const ratio = Math.min(1,speed/distance);
+          this._tryMoveTo(startX+x*ratio,startZ+z*ratio);
+          if (Math.hypot(this.targetPos.x-startX,this.targetPos.z-startZ) < .0001) this.walkGoal = null;
+        }
       }
-
-      const posDamp = 1 - Math.exp(-dt * 9.5);
+      const walked = Math.hypot(this.targetPos.x-startX,this.targetPos.z-startZ);
+      if (!this.seated && walked > 0 && walked < .15) {
+        this.stepDistance += walked;
+        if (this.stepDistance >= .69) {
+          this.stepDistance -= .69;
+          const rug = this.pos.x < -.5 && this.pos.x > -4.5 && Math.abs(this.pos.z) < 1.75;
+          this.callbacks.onStep?.(rug ? 'rug' : this.getCurrentRoomKey());
+        }
+      }
+      const posDamp = 1 - Math.exp(-dt * (this.seated ? 4.8 : 9.5));
       const lookDamp = 1 - Math.exp(-dt * 14.0);
-      const moveDelta = Math.hypot(this.targetPos.x - this.pos.x, this.targetPos.z - this.pos.z);
 
       this.pos.x += (this.targetPos.x - this.pos.x) * posDamp;
       this.pos.z += (this.targetPos.z - this.pos.z) * posDamp;
-      const strideBob = moveDelta > 0.02 ? Math.sin(elapsed * 9.5) * 0.018 * Math.min(1, moveDelta * 4) : 0;
-      this.pos.y = this.eyeHeight + strideBob;
+      const strideBob = walked > .001 && !this.seated ? Math.sin(this.stepDistance * Math.PI * 2 / .69) * .014 : 0;
+      this.pos.y += (this.eyeHeight + strideBob - this.pos.y) * (1 - Math.exp(-dt * (this.seated ? 6 : 16)));
 
       this.yaw += (this.targetYaw - this.yaw) * lookDamp;
       this.pitch += (this.targetPitch - this.pitch) * lookDamp;
+      if (this.gardenIntro !== null && this.gardenIntro !== undefined && !this.seated) {
+        this.gardenIntro += dt;
+        const ease = (a,b) => THREE.MathUtils.smootherstep(this.gardenIntro,a,b);
+        const approach = ease(0,3.9), lift = ease(3.6,7.2), settle = ease(7.3,10);
+        this.pos.set(.98-.82*approach,1.61-.34*approach+.37*lift,3.04-1.51*approach);
+        this.targetPos.copy(this.pos);
+        this.targetYaw = this.yaw = .58+.23*approach-.26*lift;
+        this.targetPitch = this.pitch = .12-.29*approach+.72*lift-.44*settle;
+        if (this.gardenIntro >= 10) {
+          this.gardenIntro = null;
+          document.body.classList.remove('garden-intro');
+        }
+      }
 
       this.camera.position.copy(this.pos);
       this.camera.rotation.y = this.yaw;
@@ -2958,6 +3108,7 @@ export class WalkablePenthouseEngine {
     const lookDir = this._tmpLookDir.set(0, 0, -1).applyQuaternion(this.camera.quaternion).setY(0).normalize();
     for (let i = 0; i < this.interactables.length; i++) {
       const it = this.interactables[i];
+      if (this.seated && it.id !== 'living-tv' && it.id !== 'reception_fireplace') continue;
       const d = Math.hypot(it.pos.x - this.pos.x, it.pos.z - this.pos.z);
       if (d < bestDist) {
         const toObj = this._tmpToObj.set(it.pos.x - this.pos.x, 0, it.pos.z - this.pos.z).normalize();
@@ -3184,11 +3335,18 @@ export class WalkablePenthouseEngine {
     // Volumetric FBM Fireplaces & 4K Home Cinema Projection
     if (this.fireFlameMat) this.fireFlameMat.uniforms.uTime.value = elapsed;
     this.hearthLight.intensity = this.fireplaceOn ? 2.0 + Math.sin(elapsed * 11) * 0.24 : 0;
-    this.hearthFlames.forEach((fl) => { fl.mesh.visible = this.fireplaceOn; });
+    this.hearthFlames.forEach(({mesh,phase}) => {
+      mesh.visible = this.fireplaceOn;
+      mesh.scale.y = 1.05 + .19*Math.cos(phase*12) + .36*Math.sin(elapsed*5+phase*4.3) + .21*Math.sin(elapsed*9.2+phase);
+    });
 
     this.terraceFireLight.intensity = this.terraceFireOn ? 1.7 + Math.cos(elapsed * 9.5) * 0.22 : 0;
     this.terraceFlames.forEach((fl) => { fl.mesh.visible = this.terraceFireOn; });
 
+    if (this.tvOn && elapsed - (this.lastTVFrame || 0) >= 1/24) {
+      this._drawCinemaFrame(elapsed,true);
+      this.lastTVFrame = elapsed;
+    }
     if (this.cinemaPlaying) {
       this._drawCinemaFrame(elapsed);
       this.cinemaBounceLight.intensity = 1.65 + Math.sin(elapsed * 2.2) * 0.25;

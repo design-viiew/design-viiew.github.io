@@ -16,3 +16,4 @@
 - [x] T011 Retain scope through tour navigation, protect brief edits and simplify printing.
 - [x] T012 Prepare the tracked site for the main GitHub Pages branch.
 - [x] T013 Reproduce and repair tower, navigation, touch and quote errors. Record desktop and touch results in browser-regression.md.
+- [x] T014 Open directly into the live tower, prepare the apartment during exploration, and verify the garden, walk, seating and media controls on desktop and touch layouts.

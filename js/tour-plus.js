@@ -199,6 +199,18 @@
   });
   drawer.querySelectorAll('.dvp-checks input').forEach(cb => { cb.onchange = syncQuote; });
   syncQuote();
+  let lastScope = incoming.toString();
+  window.addEventListener('dv:scope', ({detail}) => {
+    if (lastScope === detail) return;
+    lastScope = detail;
+    const scope = new URLSearchParams(detail);
+    for (const key of ['scope-area','scope-rooms','view']) {
+      if (scope.has(key)) incoming.set(key,scope.get(key));
+    }
+    const extras = scope.getAll('extra');
+    drawer.querySelectorAll('.dvp-checks input').forEach(cb => cb.checked = extras.includes(cb.dataset.ei));
+    (tiers.find(b => b.dataset.p === scope.get('plan')) || tiers[0]).click();
+  });
 
   // ---- 3. True 3D Interior Laser Measure Tool
   const mBar = d.createElement('div');

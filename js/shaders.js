@@ -239,118 +239,51 @@ export const VOLUMETRIC_CLOUD_SLAB_VERTEX_SHADER = /* glsl */ `
 
 export const VOLUMETRIC_CLOUD_SLAB_FRAGMENT_SHADER = /* glsl */ `
   precision highp float;
-  uniform float uTime;
-  uniform float uTimeNorm;
-  uniform float uOpacity;
-  uniform float uLayerFrac;   // 0.0 (cloud base) .. 1.0 (sunlit cloud tops)
-  uniform float uClearingR;   // architectural vortex clearing radius around tower crown
-  uniform vec3 uSunDir;
-  uniform vec3 uCameraPos;
+  uniform highp sampler3D uField;
+  uniform float uTime, uTimeNorm, uOpacity, uClearingR;
+  uniform vec3 uSunDir, uCameraPos;
   varying vec3 vWorldPos;
-  varying vec2 vUv;
-
-  float hash3(vec3 p) {
-    p = fract(p * vec3(443.8975, 397.2973, 491.1871));
-    p += dot(p.zxy, p.yxz + 19.19);
-    return fract(p.x * p.y * p.z);
+  float field(vec3 q) {
+    return texture(uField,q).r;
   }
-
-  float noise3D(vec3 p) {
-    vec3 i = floor(p);
-    vec3 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float n000 = hash3(i);
-    float n100 = hash3(i + vec3(1.0, 0.0, 0.0));
-    float n010 = hash3(i + vec3(0.0, 1.0, 0.0));
-    float n110 = hash3(i + vec3(1.0, 1.0, 0.0));
-    float n001 = hash3(i + vec3(0.0, 0.0, 1.0));
-    float n101 = hash3(i + vec3(1.0, 0.0, 1.0));
-    float n011 = hash3(i + vec3(0.0, 1.0, 1.0));
-    float n111 = hash3(i + vec3(1.0, 1.0, 1.0));
-    return mix(
-      mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
-      mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y),
-      f.z
-    );
+  float cloud(vec3 p) {
+    // One continuous volume with a broad base and an eroded, uneven crown.
+    vec3 q = (p + vec3(uTime*.92,0.,uTime*.36)) * vec3(.00031,.00043,.00031);
+    float mass = field(q)*.57 + field(q*2.13)*.26 + field(q*4.4)*.12 + field(q*9.3)*.05;
+    float h = (p.y-68.)/76.;
+    float profile = smoothstep(.0,.18,h)*(1.-smoothstep(.52,1.,h));
+    float clearing = smoothstep(.46,1.12,(length(p.xz)+26.*(mass-.5))/uClearingR);
+    return smoothstep(.34,.68,mass)*profile*clearing;
   }
-
-  float cumulus3D(vec3 p) {
-    float v = 0.0;
-    float a = 0.54;
-    for (int i = 0; i < 4; i++) {
-      float n = noise3D(p);
-      float billow = 1.0 - abs(n * 2.0 - 1.0);
-      v += a * mix(n, billow, 0.44);
-      p = p * 2.08 + vec3(7.3, 3.9, 11.1);
-      a *= 0.48;
+  void main(){
+    vec3 dir=normalize(vWorldPos-uCameraPos);
+    if(dir.y>=-.018 || uCameraPos.y<=68.) discard;
+    float entry=max(0.,(144.-uCameraPos.y)/dir.y);
+    float leave=min(510.,(68.-uCameraPos.y)/dir.y);
+    if(leave<=entry) discard;
+    float stride=(leave-entry)/float(CLOUD_STEPS);
+    float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    float trans=1.;
+    vec3 sum=vec3(0.);
+    float dusk=smoothstep(.40,.72,uTimeNorm);
+    float night=smoothstep(.76,.95,uTimeNorm);
+    vec3 sun=normalize(uSunDir);
+    float phase=pow(max(0.,dot(dir,sun)),8.);
+    for(int i=0;i<CLOUD_STEPS;i++){
+      vec3 p=uCameraPos+dir*(entry+stride*(float(i)+jitter));
+      float den=cloud(p);
+      if(den<.015) continue;
+      float visibility=exp(-1.36*cloud(p+sun*11.)-.8*cloud(p+sun*25.));
+      float top=smoothstep(70.,138.,p.y);
+      vec3 shade=mix(vec3(.095,.155,.255),vec3(.51,.61,.76),top);
+      vec3 light=mix(vec3(1.26,1.28,1.31),vec3(1.57,.97,.57),dusk);
+      vec3 radiance=shade+light*visibility*(.57+.41*top+phase*.72);
+      float absorb=1.-exp(-den*stride*.068*uOpacity);
+      sum+=trans*absorb*mix(radiance,radiance*vec3(.085,.14,.26),night);
+      trans*=1.-absorb;
+      if(trans<.024) break;
     }
-    return v;
-  }
-
-  void main() {
-    if (uOpacity < 0.005) discard;
-
-    // Outer disc feather so cloud sea blends invisibly into distant horizon
-    float distOrigin = length(vWorldPos.xz);
-    float outerFade = 1.0 - smoothstep(320.0, 660.0, distOrigin);
-    if (outerFade < 0.005) discard;
-
-    // Organic sculpted clearing eye around Burj Al Waha's crown (expands as camera dives in!)
-    vec2 towerDelta = vWorldPos.xz - vec2(0.0, 1.5);
-    float towerDist = length(towerDelta);
-
-    vec3 samplePos = vWorldPos * vec3(0.0095, 0.016, 0.0095) + vec3(uTime * 0.022, uLayerFrac * 1.7, uTime * 0.011);
-    float nBase = cumulus3D(samplePos);
-    float nFine = noise3D(samplePos * 3.6 - vec3(uTime * 0.035, 0.0, 0.0));
-
-    // Organic noisy clearing edge (never looks like a geometric circle!)
-    float noisyEye = towerDist + (nBase - 0.5) * 26.0 + (nFine - 0.5) * 10.0;
-    float eyeMask = smoothstep(uClearingR * 0.52, uClearingR * 1.38, noisyEye);
-
-    // Vertical cumulus profile across the 6 strata slabs (dense belly, cauliflower tops)
-    float prof = mix(0.78, 1.05, sin(uLayerFrac * 3.14159265));
-    float rawDens = (nBase * 1.18 - 0.34 - nFine * 0.12) * prof * eyeMask;
-    float dens = smoothstep(0.04, 0.56, rawDens);
-    if (dens < 0.01) discard;
-
-    // Directional 3D solar self-shadowing step toward uSunDir
-    vec3 sDir = normalize(uSunDir);
-    float sunSample = cumulus3D(samplePos + sDir * 0.42);
-    float beer = exp(-max(0.0, sunSample - 0.25) * 2.65);
-    float powder = 1.0 - exp(-dens * 3.2);
-    float lit = clamp(beer * (0.45 + 0.65 * powder) * 0.68 + uLayerFrac * 0.44, 0.0, 1.0);
-
-    // Soft camera-intersection vapor dissolve (zero hard plane clipping as camera plunges through!)
-    float camDist = distance(uCameraPos, vWorldPos);
-    float camVert = abs(uCameraPos.y - vWorldPos.y);
-    float nearFade = smoothstep(3.5, 22.0, camDist) * smoothstep(1.2, 8.5, camVert + camDist * 0.18);
-
-    float alpha = pow(dens, 0.86) * uOpacity * outerFade * nearFade * 0.86;
-    if (alpha < 0.008) discard;
-
-    float sunsetW = smoothstep(0.42, 0.72, uTimeNorm) * (1.0 - smoothstep(0.76, 0.94, uTimeNorm));
-    float nightW  = smoothstep(0.76, 0.96, uTimeNorm);
-
-    vec3 viewDir = normalize(vWorldPos - uCameraPos);
-    float cosTheta = max(0.0, dot(viewDir, sDir));
-    float mieRim = pow(cosTheta, 4.5) * 0.65 + pow(cosTheta, 18.0) * 1.25;
-
-    // Corona photographic cloud palette (cool slate-sapphire cloud bellies + warm sunlit champagne/peach tops)
-    vec3 dayCol   = mix(vec3(0.46, 0.57, 0.74), vec3(1.02, 1.01, 0.98), lit);
-    vec3 duskDark = vec3(0.19, 0.24, 0.39);
-    vec3 duskMid  = vec3(0.66, 0.51, 0.56);
-    vec3 duskLit  = vec3(1.18, 0.88, 0.60);
-    vec3 duskCol  = lit < 0.5 ? mix(duskDark, duskMid, lit * 2.0) : mix(duskMid, duskLit, (lit - 0.5) * 2.0);
-    vec3 nightCol = mix(vec3(0.03, 0.055, 0.12), vec3(0.13, 0.20, 0.35), lit);
-
-    vec3 col = mix(mix(dayCol, duskCol, sunsetW), nightCol, nightW);
-
-    // Golden silver-lining along thin sunlit cloud wisps & clearing rim
-    float silverMask = smoothstep(0.92, 0.14, dens) * (0.38 + 0.62 * beer) * (1.0 - nightW * 0.92);
-    vec3 rimTint = mix(vec3(1.05, 1.00, 0.92), vec3(1.30, 0.84, 0.46), sunsetW);
-    col += rimTint * (0.20 + mieRim) * silverMask;
-
-    gl_FragColor = vec4(col, alpha);
+    gl_FragColor=vec4(sum/max(.001,1.-trans),1.-trans);
   }
 `;
 
@@ -723,10 +656,10 @@ export const FIRE_FLAME_FRAGMENT_SHADER = /* glsl */ `
     float n2 = noise(vec2(uv.x * 9.5 - vSeed, uv.y * 6.8 - uTime * 5.6));
 
     // Tapered organic flame tongue silhouette
-    float cx = abs(uv.x - 0.5) * 2.0;
+    float cx = abs(uv.x - 0.5 + (n-0.5)*uv.y*1.05) * 2.0;
     float width = (1.0 - pow(uv.y, 0.78)) * (0.72 + 0.52 * n);
-    float mask = smoothstep(width, width * 0.15, cx + (n2 - 0.5) * 0.28 * uv.y);
-    float baseFade = smoothstep(0.0, 0.12, uv.y) * smoothstep(1.0, 0.28, uv.y + (1.0 - n) * 0.36);
+    float mask = 1.0 - smoothstep(width * 0.19, width + 0.001, cx + (n2 - 0.5) * 0.61 * uv.y);
+    float baseFade = smoothstep(0.0, 0.12, uv.y) * (1.0 - smoothstep(0.35, 1.0, uv.y + (1.0 - n) * 0.46));
     float flame = mask * baseFade * uIntensity;
     if (flame < 0.02) discard;
 
@@ -734,7 +667,7 @@ export const FIRE_FLAME_FRAGMENT_SHADER = /* glsl */ `
     vec3 colTip  = vec3(0.85, 0.18, 0.02);
     vec3 colMid  = vec3(1.15, 0.52, 0.08);
     vec3 colCore = vec3(1.45, 1.24, 0.78);
-    float heat = clamp(flame * 1.15 + (1.0 - uv.y) * 0.35, 0.0, 1.0);
+    float heat = clamp(flame * 0.89 + (1.0 - uv.y) * 0.14, 0.0, 1.0);
     vec3 col = heat < 0.55
       ? mix(colTip, colMid, heat / 0.55)
       : mix(colMid, colCore, (heat - 0.55) / 0.45);

@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s);
 const all = s => [...document.querySelectorAll(s)];
 const url = new URL(location.href);
-if (/^#\/?(?:fl=|room=)/.test(url.hash)) location.replace('tour.html' + url.hash);
+if (/^#\/?(?:fl=|room=)/.test(url.hash)) location.replace('tour.html' + url.search + url.hash);
 if (url.hash === '#commission') location.replace('#pricing');
 
 const usd = n => '$' + n.toLocaleString('en-US');

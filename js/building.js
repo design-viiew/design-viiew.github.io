@@ -11,20 +11,68 @@ let flyDownStart = 0;
 let heroRevealed = false;
 let scrollFloorProgress = 0;
 // Cinematic 3.5s High-Altitude Zoom-In Volumetric Cloud-Sea Dive straight to Burj Al Waha!
-const FLY_DOWN_DURATION = 3500;
+const FLY_DOWN_DURATION = 4600;
 const label = (n) => String(n).padStart(2, '0');
 let flight = null;
 
 let ptrX = 0, ptrY = 0, smoothPtrX = 0, smoothPtrY = 0;
 
-function enter(n) {
+let residence, prepared, resumeTower;
+const root = document.documentElement;
+function warmResidence() {
+  if (prepared) return prepared;
+  const params = window.projectParams();
+  params.set('tower', '1');
+  params.set('embedded', '1');
+  residence = document.createElement('iframe');
+  residence.id = 'residence';
+  residence.title = 'Burj Al Waha · Walkable apartment';
+  residence.allowFullscreen = true;
+  residence.inert = true;
+  prepared = new Promise((resolve, reject) => {
+    residence.addEventListener('residence-ready', resolve, {once:true});
+    residence.addEventListener('residence-failed', reject, {once:true});
+  });
+  prepared.catch(() => {});
+  residence.src = 'tour.html?' + params + '#/fl=40&room=reception';
+  document.body.append(residence);
+  return prepared;
+}
+
+function returnOutside() {
+  if (!root.classList.contains('in-residence')) return;
+  root.classList.remove('in-residence');
+  residence.inert = true;
+  document.querySelectorAll('main,footer').forEach(el => el.inert = false);
+  residence.contentWindow.DV.pauseVisit(true);
+  stage.classList.remove('approaching');
+  flight = null;
+  reset();
+  resumeTower();
+  scrollTower();
+  get('visit').focus({preventScroll:true});
+}
+window.addEventListener('popstate', event => {
+  if (event.state?.residence && !flight) {
+    const level = Number(new URLSearchParams(location.hash.slice(2)).get('fl'));
+    if (level >= 1 && level <= 40) enter(level, true);
+  } else returnOutside();
+});
+window.addEventListener('dv:return-outside', () => {
+  if (history.state?.residence) history.back();
+  else returnOutside();
+});
+
+async function enter(n, restoring = false) {
   if (flight) return;
+  flight = true;
   const params = typeof projectParams === 'function' ? projectParams() : new URLSearchParams(location.search);
   params.set('tower', '1');
   params.set('floor', n);
   const url = 'tour.html?' + params + '#/fl=' + n + '&room=reception';
-  if (reduced) { location.assign(url); return; }
+  const ready = warmResidence();
   flyDownActive = false;
+  engine.setCloudDiveProgress(1);
   engine.autoOrbit = false;
   engine.selectedFloor = n;
   const rec = engine.floorRecords[n - 1];
@@ -32,8 +80,35 @@ function enter(n) {
   engine.targetPolar = 1.42;
   engine.targetRadius = 16;
   engine.setCameraFov(36);
-  flight = setTimeout(() => location.assign(url), 620);
   stage.classList.add('approaching');
+  const note = document.createElement('span');
+  note.id = 'entry-note';
+  note.setAttribute('role','status');
+  note.textContent = 'Entering floor ' + label(n) + '…';
+  const hint = setTimeout(() => stage.append(note), 550);
+  let deadline;
+  try {
+    await Promise.all([
+      new Promise(resolve => setTimeout(resolve, reduced ? 0 : 340)),
+      Promise.race([ready, new Promise((_, reject) => { deadline = setTimeout(reject, 30000); })])
+    ]);
+    const visit = residence.contentWindow.DV;
+    residence.contentWindow.dispatchEvent(new CustomEvent('dv:scope', {detail:params.toString()}));
+    visit.pauseVisit(false);
+    visit.setTimeOfDay(engine.timeNorm);
+    visit.enterWalkableInterior('reception', n);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    if (restoring !== true) history.pushState({residence:true}, '', '#/fl=' + n + '&room=reception');
+    document.querySelectorAll('main,footer').forEach(el => el.inert = true);
+    residence.inert = false;
+    root.classList.add('in-residence');
+    residence.contentWindow.focus();
+    resumeTower();
+  } catch {
+    location.assign(url);
+  } finally {
+    clearTimeout(hint); clearTimeout(deadline); note.remove();
+  }
 }
 
 window.addEventListener('pageshow', (e) => {
@@ -180,9 +255,7 @@ function draw(now) {
     if (flyFrameCount >= 2 && flyDownStart === 0) flyDownStart = now;
     const tRaw = flyDownStart === 0 ? 0 : Math.min(1, (now - flyDownStart) / FLY_DOWN_DURATION);
     // Smooth cinematic acceleration into clouds + silky quintic architectural deceleration onto tower!
-    const e = tRaw < 0.36
-      ? 3.85 * tRaw * tRaw * (0.72 + 0.28 * tRaw)
-      : 1 - Math.pow(1 - (tRaw - 0.36) / 0.64, 3.2) * (1 - 3.85 * 0.36 * 0.36 * 0.8208);
+    const e = tRaw*tRaw*(3-2*tRaw);
 
     const startR = isPortraitMobile() ? 268 : 246;
     const frontR = getHeroRadius();
@@ -193,7 +266,7 @@ function draw(now) {
     engine.targetRadius = startR + (frontR - startR) * e;
     engine.targetPolar = 0.74 + (1.42 - 0.74) * e;
     engine.targetAzimuth = 1.84 + (1.24 - 1.84) * e;
-    engine.targetLookY = (crownTop + 26.0) + (heroLookY - (crownTop + 26.0)) * e;
+    engine.targetLookY = (crownTop + 26.0) + (heroLookY - (crownTop + 26.0)) * e - Math.sin(Math.PI*e)*16;
     engine.setCameraFov(58 + (heroFov - 58) * e);
     engine.setCloudDiveProgress(tRaw);
 
@@ -298,6 +371,7 @@ try {
   }
 
   if (get('visit')) get('visit').onclick = () => enter(floor);
+  get('walk-now').onclick = event => { event.preventDefault(); enter(floor); };
   if (get('resetCamera')) get('resetCamera').onclick = () => {
     window.DV_TOWER_LOCKED = false;
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -330,13 +404,16 @@ try {
 
   let inView = true;
   const syncPlayback = () => {
-    visible = inView && !stage.hidden && !document.hidden;
+    visible = inView && !stage.hidden && !document.hidden && !root.classList.contains('in-residence');
     cancelAnimationFrame(frame);
     if (visible) {
       last = performance.now();
       frame = requestAnimationFrame(draw);
     }
   };
+  resumeTower = syncPlayback;
+  const prefetch = () => { if (visible && !navigator.connection?.saveData) warmResidence(); };
+  if (!location.hash || location.hash === '#home') setTimeout(prefetch, 900);
   const observer = new IntersectionObserver(([entry]) => {
     inView = entry.isIntersecting;
     syncPlayback();

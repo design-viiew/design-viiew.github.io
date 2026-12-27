@@ -16,6 +16,18 @@ import {
 
 (function bootDesignView() {
   'use strict';
+  const embedded = window.frameElement?.id === 'residence';
+  let paused = false;
+  function leaveResidence() {
+    window.parent.dispatchEvent(new Event('dv:return-outside'));
+  }
+  if (embedded) {
+    document.querySelector('.brand-mark').onclick = e => { e.preventDefault(); leaveResidence(); };
+    document.addEventListener('click', e => {
+      const quote = e.target.closest('.quote-pill,#dvp-go-quote');
+      if (quote) { e.preventDefault(); window.parent.location.assign(quote.href); }
+    });
+  }
 
   const CONFIG = {
     brandName: 'Design View',
@@ -128,6 +140,46 @@ import {
   // 1. SPATIAL 3D STEREO WEB AUDIO ENGINE
   // =========================================================================
   let audioCtx = null, waterGain = null, waterPanner = null, ambientGain = null;
+  let stepNoise, muted = false, leftFoot = false;
+  function unlockWalkAudio(event) {
+    if (paused || muted || state.mode !== 'interior' || event.target.closest?.('#ctrl-audio')) return;
+    if (event.type === 'keydown' && !/^(w|a|s|d|arrow(up|down|right|left))$/i.test(event.key)) return;
+    initAudio();
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    if (!state.audioOn) { state.audioOn = true; syncAudio(); syncControlsUI(); }
+  }
+  window.addEventListener('pointerdown', unlockWalkAudio, true);
+  window.addEventListener('keydown', unlockWalkAudio, true);
+  function footstep(surface) {
+    if (!audioCtx || !state.audioOn || paused || muted || audioCtx.state !== 'running') return;
+    const ctx = audioCtx, now = ctx.currentTime;
+    const soft = surface === 'rug' || surface === 'cinema';
+    const stone = surface === 'spa' || surface === 'terrace';
+    leftFoot = !leftFoot;
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = leftFoot ? -0.13 : 0.13;
+    pan.connect(ctx.destination);
+    const pitch = (stone ? 158 : 112) * (0.94 + Math.random() * 0.12);
+    const heel = ctx.createOscillator(), body = ctx.createGain();
+    heel.frequency.setValueAtTime(pitch, now);
+    heel.frequency.exponentialRampToValueAtTime(54, now + .095);
+    body.gain.setValueAtTime(.001, now);
+    body.gain.linearRampToValueAtTime(soft ? .035 : .088, now + .008);
+    body.gain.exponentialRampToValueAtTime(.0001, now + .14);
+    heel.connect(body).connect(pan); heel.start(now); heel.stop(now + .15);
+    const shoe = ctx.createBufferSource(), tone = ctx.createBiquadFilter(), gain = ctx.createGain();
+    shoe.buffer = stepNoise;
+    tone.type = 'lowpass'; tone.frequency.value = soft ? 620 : stone ? 2750 : 1550;
+    gain.gain.setValueAtTime(.001, now);
+    gain.gain.linearRampToValueAtTime(soft ? .045 : .11, now + .01);
+    gain.gain.exponentialRampToValueAtTime(.009, now + .065);
+    gain.gain.linearRampToValueAtTime(.037, now + .09);
+    gain.gain.exponentialRampToValueAtTime(.0001, now + .22);
+    shoe.connect(tone).connect(gain).connect(pan);
+    shoe.start(now, Math.random(), .23);
+    shoe.onended = () => pan.disconnect();
+  }
   function initAudio() {
     if (audioCtx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -135,6 +187,7 @@ import {
     audioCtx = new AC();
     const bufferSize = audioCtx.sampleRate * 2;
     const noiseBuf = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    stepNoise = noiseBuf;
     const data = noiseBuf.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
 
@@ -219,8 +272,9 @@ import {
   function getInterior3D() {
     if (interior3D) return interior3D;
     interior3D = new WalkablePenthouseEngine(interior3DContainer, {
+      onStep: footstep,
       onStateChange: (type, isActive, toastMsg) => {
-        if ((type === 'water' || type === 'balcony') && isActive && !state.audioOn) {
+        if (!muted && (type === 'water' || type === 'balcony') && isActive && !state.audioOn) {
           initAudio();
           state.audioOn = true;
         }
@@ -474,6 +528,12 @@ import {
 
   function syncControlsUI() {
     const iEng = interior3D;
+    const seat = document.getElementById('ctrl-seat');
+    if (seat) {
+      seat.textContent = iEng?.seated ? 'Stand up' : 'Sit on sofa';
+      seat.classList.toggle('active', !!iEng?.seated);
+    }
+    document.getElementById('ctrl-tv')?.classList.toggle('active', !!iEng?.tvOn);
     document.getElementById('ctrl-lights')?.classList.toggle('active', iEng ? iEng.mainLightsOn : true);
     document.getElementById('ctrl-led')?.classList.toggle('active', iEng ? iEng.coveLedsOn : true);
     const anyWater = iEng ? Object.values(iEng.faucets).some(Boolean) : false;
@@ -523,6 +583,7 @@ import {
 
   function animate(now) {
     requestAnimationFrame(animate);
+    if (paused) { lastTime = now; return; }
     const frameSeconds = Math.max(0, (now - lastTime) / 1000);
     const dt = Math.min(frameSeconds, 0.05);
     lastTime = now;
@@ -776,6 +837,16 @@ import {
     getInterior3D().toggleBalconyDoors();
   });
 
+  document.getElementById('ctrl-seat').onclick = () => {
+    ensure3DWalk();
+    if (state.room !== 'reception') enterWalkableInterior('reception', state.activeFloor);
+    getInterior3D().toggleSeat();
+  };
+  document.getElementById('ctrl-tv').onclick = () => {
+    ensure3DWalk();
+    if (state.room !== 'reception') enterWalkableInterior('reception', state.activeFloor);
+    getInterior3D().toggleTV();
+  };
   document.getElementById('ctrl-fire')?.addEventListener('click', () => {
     ensure3DWalk();
     const eng = getInterior3D();
@@ -803,6 +874,7 @@ import {
   document.getElementById('ctrl-audio')?.addEventListener('click', () => {
     initAudio();
     state.audioOn = !state.audioOn;
+    muted = !state.audioOn;
     syncControlsUI();
     syncAudio();
     showToast(state.audioOn ? 'Spatial 3D Stereo Audio Active' : 'Audio Muted');
@@ -900,19 +972,14 @@ import {
   });
 
   // Hero & Room Teleport Buttons (pre-warm interior on hover/touch intent for zero-hitch entry)
-  const warmOnIntent = () => {
-    if (!interior3D && state.mode === 'exterior') {
-      try { getInterior3D(); } catch (_) {}
-    }
-  };
   ['btn-step-inside', 'btn-jump-spa'].forEach((id) => {
     const el = document.getElementById(id);
-    el?.addEventListener('pointerenter', warmOnIntent, { once: true, passive: true });
-    el?.addEventListener('touchstart', warmOnIntent, { once: true, passive: true });
+    el?.addEventListener('pointerenter', prewarmInterior, { once: true, passive: true });
+    el?.addEventListener('touchstart', prewarmInterior, { once: true, passive: true });
   });
   document.getElementById('btn-step-inside')?.addEventListener('click', () => diveIntoFloor(state.activeFloor, 'reception'));
   document.getElementById('btn-jump-spa')?.addEventListener('click', () => diveIntoFloor(28, 'kitchen'));
-  document.getElementById('btn-back-exterior')?.addEventListener('click', () => enterExterior(true));
+  document.getElementById('btn-back-exterior')?.addEventListener('click', () => embedded ? leaveResidence() : enterExterior(true));
 
   document.querySelectorAll('.room-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -929,7 +996,10 @@ import {
 
   function toggleCleanHUD() { document.body.classList.toggle('clean-hud'); }
   document.getElementById('btn-clean-hud')?.addEventListener('click', toggleCleanHUD);
-  document.getElementById('restore-hud-btn')?.addEventListener('click', toggleCleanHUD);
+  document.getElementById('restore-hud-btn')?.addEventListener('click', () => {
+    document.body.classList.remove('clean-hud','garden-intro');
+    if (interior3D) interior3D.gardenIntro = null;
+  });
 
   // Guided Cinematic Director Auto-Tour
   let tourTimers = [];
@@ -968,6 +1038,8 @@ import {
       if (k === 'enter') diveIntoFloor(state.activeFloor);
     } else if (k === 'escape') {
       if (state.corona8kOverlay) setCoronaOverlay(false, false);
+      else if (interior3D?.seated) interior3D.toggleSeat();
+      else if (embedded) leaveResidence();
       else enterExterior(true);
     }
   });
@@ -979,7 +1051,7 @@ import {
     const run = () => {
       prewarmScheduled = false;
       if (!interior3D && state.mode === 'exterior') {
-        try { getInterior3D(); } catch (_) {}
+        try { prepareScene(getInterior3D()).catch(console.warn); } catch (error) { console.warn(error); }
       }
     };
     if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 1200 });
@@ -1037,6 +1109,15 @@ import {
   }
 
   window.DV = {
+    pauseVisit(value) {
+      paused = value;
+      if (!value && interior3D && !state.hasVisited) {
+        interior3D.seenGarden = false;
+        state.hasVisited = true;
+      }
+      if (paused && interior3D) interior3D.stopWalking();
+      if (audioCtx && paused) audioCtx.suspend().catch(() => {});
+    },
     THREE,
     get interior3D() { return interior3D; },
     get tower3D() { return tower3D; },
@@ -1055,6 +1136,7 @@ import {
     restoreDeepLink();
   } catch (error) {
     console.warn('The 3D tour could not start', error);
+    if (embedded) window.frameElement.dispatchEvent(new Event('residence-failed'));
     window.dispatchEvent(new Event('dv:tour-unavailable'));
     return;
   }
@@ -1067,6 +1149,13 @@ import {
       lastTime = now;
       animate(now);
       updatePreloader(1);
+      if (!embedded && !navigator.connection?.saveData) setTimeout(prewarmInterior, 3800);
+      if (embedded) {
+        setTimeout(() => {
+          window.DV.pauseVisit(true);
+          window.frameElement.dispatchEvent(new Event('residence-ready'));
+        }, 200);
+      }
     });
   });
 })();

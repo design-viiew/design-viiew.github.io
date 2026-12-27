@@ -191,6 +191,11 @@ html, body {
 }
 
 /* Clean Presentation Mode */
+body.garden-intro #interior-hud,
+body.garden-intro #dvp-dock,
+body.garden-intro .top-bar { visibility:hidden; pointer-events:none !important }
+body.garden-intro #restore-hud-btn { display:inline-flex; min-height:44px; z-index:11000; transition:none; background:rgba(22,22,21,.72) }
+body.garden-intro #restore-hud-btn::after { content:" · Explore" }
 body.clean-hud .hud-chrome,
 body.clean-hud #dvp-dock,
 body.clean-hud #dvp-drawer,

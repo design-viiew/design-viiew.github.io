@@ -1087,6 +1087,15 @@ export function buildWorldPlus(engine, options = {}) {
     });
     dyn.villaGlass.push(vGlassMat);
 
+    // Deep side reveals and screened rear elevations remain visible from above.
+    for (const [i,v] of [v1,v2,v3].entries()) {
+      const rear=[-5.24,-4.84,-7.72][i], cx=i===2?-3.7:0;
+      v.g.push(box(5,2.42,.14,0xffffff,cx,1.67,rear));
+      for (let j=-3;j<=3;j++) v.w.push(box(.09,2.66,.38,BRONZE,cx+j*.81,1.67,rear-.1));
+      v.r.push(box(5.82,.15,1.24,WOOD,cx,3.03,rear-.49));
+      v.w.push(box(17.8,.14,15.6,0xb29e83,0,.065,0));
+      for (let j=0;j<6;j++) v.w.push(box(2,.09,.54,TRAV,2,.09,8.18+j*.72));
+    }
     const variants = [v1, v2, v3].map(v => ({ geo: { w: mergeColored(v.w), r: mergeColored(v.r), g: mergeColored(v.g) }, spots: [] }));
     const villaCoords = [
       [-62, -16, 0.4], [-72, -46, 0.8], [-54, -76, 1.1], [-94, -26, 0.2], [-108, -62, 0.6],
@@ -1207,7 +1216,7 @@ export function buildWorldPlus(engine, options = {}) {
       cellMap.set(`${cx},${cz}`, 1);
       return false;
     };
-    const wantTrees = Math.round(280 * Q);
+    const wantTrees = Math.round(465 * Q);
     for (let tries = 0, got = 0; got < wantTrees && tries < wantTrees * 10; tries++) {
       const x = (R() * 2 - 1) * 290;
       const z = -165 + R() * 310;
@@ -1344,7 +1353,7 @@ export function buildWorldPlus(engine, options = {}) {
       for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.85, uv.getY(i) * (h / 24));
       return { g, list: [] };
     });
-    const totalTowers = Math.round(115 * Q);
+    const totalTowers = Math.round(176 * Q);
     for (let i = 0; i < totalTowers; i++) {
       const x = (R() * 2 - 1) * 280;
       const z = -45 + R() * 105;

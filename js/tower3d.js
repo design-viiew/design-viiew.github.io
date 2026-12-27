@@ -348,8 +348,8 @@ export class ParametricTowerEngine {
 
     this.vfbPass = new ShaderPass(CORONA_VFB_SHADER);
     this.vfbPass.uniforms.uResolution.value = [rtWidth, rtHeight];
-    this.vfbPass.uniforms.uSharpness.value = 0.30;
-    this.vfbPass.uniforms.uContrast.value = 1.07;
+    this.vfbPass.uniforms.uSharpness.value = 0.38;
+    this.vfbPass.uniforms.uContrast.value = 1.13;
     this.vfbPass.uniforms.uSaturation.value = 1.05;
     this.vfbPass.uniforms.uWarmth.value = 0.020;
     this.vfbPass.uniforms.uVignette.value = 0.14;
@@ -621,7 +621,7 @@ export class ParametricTowerEngine {
 
     this.horizonRingMat = new THREE.MeshBasicMaterial({
       color: 0xD8BCA8,
-      alphaMap: mistTex,
+      map: mistTex,
       side: THREE.BackSide,
       transparent: true,
       opacity: 0.62,
@@ -692,7 +692,15 @@ export class ParametricTowerEngine {
     this.cloudGroup.name = 'volumetric-cloud-dive';
     this.scene.add(this.cloudGroup);
 
-    const slabCount = IS_MOBILE ? 4 : 6;
+    const slabCount = 1;
+    const random = seededRng(18703);
+    const noise = new Uint8Array(64**3);
+    for (let i=0;i<noise.length;i++) noise[i]=random()*256;
+    const field = new THREE.Data3DTexture(noise,64,64,64);
+    field.format = THREE.RedFormat;
+    field.wrapS = field.wrapT = field.wrapR = THREE.RepeatWrapping;
+    field.minFilter = field.magFilter = THREE.LinearFilter;
+    field.needsUpdate = true;
     const slabGeo = new THREE.PlaneGeometry(1320, 1320, 1, 1);
     slabGeo.rotateX(-Math.PI / 2);
     this.cloudSlabMats = [];
@@ -703,6 +711,8 @@ export class ParametricTowerEngine {
       const mat = new THREE.ShaderMaterial({
         vertexShader: VOLUMETRIC_CLOUD_SLAB_VERTEX_SHADER,
         fragmentShader: VOLUMETRIC_CLOUD_SLAB_FRAGMENT_SHADER,
+        defines: { CLOUD_STEPS: IS_MOBILE ? 16 : 26 },
+        forceSinglePass: true,
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
@@ -710,7 +720,7 @@ export class ParametricTowerEngine {
           uTime: { value: 0 },
           uTimeNorm: { value: this.timeNorm },
           uOpacity: { value: 0.0 },
-          uLayerFrac: { value: frac },
+          uField: { value: field },
           uClearingR: { value: 24.0 },
           uSunDir: { value: this.sunDir.clone() },
           uCameraPos: { value: new THREE.Vector3() }
@@ -749,7 +759,7 @@ export class ParametricTowerEngine {
       const side = i % 2 === 0 ? 1 : -1;
       const az = THREE.MathUtils.lerp(1.86, 1.25, frac) + (R() - 0.5) * 0.22;
       const rad = THREE.MathUtils.lerp(185, 58, frac) + (R() - 0.5) * 22;
-      const lateral = side * (16 + R() * 34) * (0.45 + 0.55 * (1 - frac * 0.4));
+      const lateral = side * (37 + R() * 34) * (1 - frac * .16);
       const perpX = -Math.sin(az);
       const perpZ = Math.cos(az);
       const x = Math.cos(az) * rad + perpX * lateral;
@@ -814,7 +824,7 @@ export class ParametricTowerEngine {
     // 1. Horizontal Volumetric Cloud-Sea Strata: thick golden cloud sea from above (p=0..0.55),
     //    opening wider around Burj Al Waha and dissolving smoothly as camera emerges below cloud base!
     const slabFade = 1.0 - THREE.MathUtils.smoothstep(p, 0.48, 0.94);
-    const clearingRadius = THREE.MathUtils.lerp(15.5, 148.0, THREE.MathUtils.smoothstep(p, 0.08, 0.88));
+    const clearingRadius = THREE.MathUtils.lerp(26, 182, THREE.MathUtils.smoothstep(p, 0.04, 0.77));
     if (this.cloudSlabMats) {
       for (let i = 0; i < this.cloudSlabMats.length; i++) {
         this.cloudSlabMats[i].uniforms.uOpacity.value = slabFade * 0.94;
@@ -826,7 +836,7 @@ export class ParametricTowerEngine {
     const bankFade = 1.0 - THREE.MathUtils.smoothstep(p, 0.44, 0.93);
     if (this.cloudMats) {
       for (let i = 0; i < this.cloudMats.length; i++) {
-        this.cloudMats[i].uniforms.uOpacity.value = bankFade * 0.92;
+        this.cloudMats[i].uniforms.uOpacity.value = bankFade * 0.42;
       }
     }
 
@@ -834,7 +844,7 @@ export class ParametricTowerEngine {
     if (this.vfbPass && this.vfbPass.uniforms.uCloudImmersion) {
       const enterBell = THREE.MathUtils.smoothstep(p, 0.06, 0.30) * (1.0 - THREE.MathUtils.smoothstep(p, 0.38, 0.74));
       const highHaze = (1.0 - THREE.MathUtils.smoothstep(p, 0.0, 0.28)) * 0.34;
-      this.vfbPass.uniforms.uCloudImmersion.value = Math.min(0.88, enterBell * 0.82 + highHaze);
+      this.vfbPass.uniforms.uCloudImmersion.value = enterBell * 0.17 + highHaze * 0.21;
     }
 
     if (this.cloudGroup) {
@@ -1679,7 +1689,7 @@ export class ParametricTowerEngine {
              float roomLitAmt = 0.0;
              vec3 room3DCol = evalCorona3DRoom(vWorldPosP, vWorldNormP, cameraPosition, ${roomSeedOffset.toFixed(2)}, roomLitAmt);
              // At grazing angles Low-E champagne glass reflects sky/clouds like a mirror; straight-on shows 3D room depth!
-             vec3 glassBaseTint = vec3(0.16, 0.17, 0.19);
+             vec3 glassBaseTint = vec3(0.065, 0.135, 0.175);
              diffuseColor.rgb *= mix(room3DCol * 0.65 + glassBaseTint * 0.35, glassBaseTint, fresnelGlass * 0.78);`
           )
           .replace(
@@ -1693,14 +1703,14 @@ export class ParametricTowerEngine {
     const makeGlassPoolMat = (seedOff, emBoost = 0) => injectTrue3DInteriorMapping(new THREE.MeshPhysicalMaterial({
       normalMap: isXray ? null : this.curtainWallMaps.normalMap,
       normalScale: new THREE.Vector2(0.12, 0.12),
-      color: isXray ? 0xD9A466 : (isVoronoi ? 0xC8A582 : 0xD4C8BC),
+      color: isXray ? 0xD9A466 : (isVoronoi ? 0xC8A582 : 0xA1C1CD),
       emissive: new THREE.Color(isXray ? 0xB87A3E : 0xFFFFFF),
       emissiveIntensity: isXray ? 0.26 : (isVoronoi ? 0.34 : (1.0 + emBoost)),
       roughness: 0.045,
       metalness: 0.38,
       clearcoat: 1.0,
       clearcoatRoughness: 0.02,
-      envMapIntensity: 2.45,
+      envMapIntensity: 1.72,
       transparent: isXray || isVoronoi,
       opacity: isXray ? 0.18 : (isVoronoi ? 0.30 : 1.0),
       depthWrite: !(isXray || isVoronoi),

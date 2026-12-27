@@ -1,5 +1,5 @@
 /* Design View service worker: offline shell + cached assets */
-const V = 'dv-v19';
+const V = 'dv-v20';
 const SHELL = [
   './', 'index.html', 'projects.html', 'tour.html',
   'css/store.css', 'css/building.css', 'css/premium.css', 'css/styles.css', 'css/tour-plus.css',

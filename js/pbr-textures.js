@@ -509,49 +509,366 @@ export function createOliveFoliageClusterTexture() {
 }
 
 // ============================================================================
-// 6. INTERIOR CORONA TEXTURES (Bouclé Fabric, Hand-Knotted Wool Rug, Copper)
+// 6. INTERIOR CORONA TEXTURES (Height-Derived Bouclé, Slub Linen, Velvet,
+//    Saddle Leather, Brushed Metal Micro-Grain, Ceramic Stoneware, Fluted Wood)
 // ============================================================================
-export function createBoucleFabricMaps() {
-  const size = 512;
-  const rng = mulberry32(412);
-  const aCan = document.createElement('canvas'); aCan.width = aCan.height = size;
-  const aCtx = aCan.getContext('2d');
-  aCtx.fillStyle = '#EFE7DB';
-  aCtx.fillRect(0, 0, size, size);
-
+function buildSobelMapsFromHeight(height, size, strength, roughMin, roughMax, invertRough = true) {
   const nCan = document.createElement('canvas'); nCan.width = nCan.height = size;
   const nCtx = nCan.getContext('2d');
-  nCtx.fillStyle = '#8080FF';
-  nCtx.fillRect(0, 0, size, size);
+  const nImg = nCtx.createImageData(size, size);
+  const nd = nImg.data;
 
-  // Subtle woven warp/weft linen-bouclé yarn understructure
-  for (let y = 0; y < size; y += 4) {
-    const v = 224 + Math.floor(rng() * 18);
-    aCtx.fillStyle = `rgba(${v},${v - 8},${v - 18},0.35)`;
-    aCtx.fillRect(0, y, size, 1.5);
+  const rCan = document.createElement('canvas'); rCan.width = rCan.height = size;
+  const rCtx = rCan.getContext('2d');
+  const rImg = rCtx.createImageData(size, size);
+  const rd = rImg.data;
+
+  const mask = size - 1;
+  const at = (x, y) => height[(y & mask) * size + (x & mask)];
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const tl = at(x - 1, y - 1), t = at(x, y - 1), tr = at(x + 1, y - 1);
+      const l = at(x - 1, y), c = at(x, y), r = at(x + 1, y);
+      const bl = at(x - 1, y + 1), b = at(x, y + 1), br = at(x + 1, y + 1);
+
+      const gx = (tr + 2 * r + br) - (tl + 2 * l + bl);
+      const gy = (bl + 2 * b + br) - (tl + 2 * t + tr);
+      let nx = -gx * strength;
+      let ny = -gy * strength;
+      const inv = 1.0 / (Math.sqrt(nx * nx + ny * ny + 1.0) || 1.0);
+      nx *= inv; ny *= inv;
+
+      const idx = (y * size + x) << 2;
+      nd[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      nd[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      nd[idx + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+      nd[idx + 3] = 255;
+
+      const hNorm = Math.max(0, Math.min(1, c));
+      const base = invertRough ? (1.0 - hNorm) : hNorm;
+      const rv = Math.round((roughMin + base * (roughMax - roughMin)) * 255);
+      rd[idx] = rd[idx + 1] = rd[idx + 2] = Math.max(10, Math.min(252, rv));
+      rd[idx + 3] = 255;
+    }
   }
-  for (let x = 0; x < size; x += 4) {
-    const v = 218 + Math.floor(rng() * 20);
-    aCtx.fillStyle = `rgba(${v},${v - 8},${v - 18},0.28)`;
-    aCtx.fillRect(x, 0, 1.5, size);
+  nCtx.putImageData(nImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+  return { nCan, rCan };
+}
+
+export function createBoucleFabricMaps() {
+  const size = 256;
+  const rng = mulberry32(412);
+  const height = new Float32Array(size * size);
+
+  // Underlying woven linen-wool warp/weft base
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const warp = Math.sin(x * 0.785) * 0.5 + 0.5;
+      const weft = Math.sin(y * 0.785) * 0.5 + 0.5;
+      height[y * size + x] = 0.24 + (warp * 0.55 + weft * 0.45) * 0.20;
+    }
   }
 
-  // Fine tactile knotted wool bouclé loops with warm highlights & micro-crevices
-  for (let i = 0; i < 32000; i++) {
-    const x = rng() * size, y = rng() * size, r = 0.9 + rng() * 1.9;
-    const v = 198 + Math.floor(rng() * 52);
-    aCtx.fillStyle = `rgb(${v},${v - 8},${v - 18})`;
-    aCtx.beginPath(); aCtx.arc(x, y, r, 0, Math.PI * 2); aCtx.fill();
-
-    const nx = 92 + Math.floor(rng() * 72), ny = 92 + Math.floor(rng() * 72);
-    nCtx.fillStyle = `rgb(${nx},${ny},240)`;
-    nCtx.beginPath(); nCtx.arc(x, y, r, 0, Math.PI * 2); nCtx.fill();
+  // Sculpt true hemispherical twisted wool bouclé loops into scalar heightfield (periodic wrap!)
+  const mask = size - 1;
+  for (let i = 0; i < 4200; i++) {
+    const cx = rng() * size;
+    const cy = rng() * size;
+    const rad = 1.6 + rng() * 2.4;
+    const peak = 0.26 + rng() * 0.44;
+    const rCeil = Math.ceil(rad);
+    const ix0 = Math.floor(cx), iy0 = Math.floor(cy);
+    for (let dy = -rCeil; dy <= rCeil; dy++) {
+      for (let dx = -rCeil; dx <= rCeil; dx++) {
+        const d2 = (dx * dx + dy * dy) / (rad * rad);
+        if (d2 >= 1.0) continue;
+        // Donut-like twisted loop ridge: high crown rim, soft pocket inside
+        const dome = Math.sqrt(1.0 - d2);
+        const loop = dome * (0.76 + 0.24 * Math.sin(d2 * 5.2));
+        const px = (ix0 + dx) & mask;
+        const py = (iy0 + dy) & mask;
+        const idx = py * size + px;
+        height[idx] = Math.min(1.0, Math.max(height[idx], 0.22 + peak * loop));
+      }
+    }
   }
-  const map = new THREE.CanvasTexture(aCan);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(8, 8); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const normalMap = new THREE.CanvasTexture(nCan);
-  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping; normalMap.repeat.set(8, 8); normalMap.anisotropy = 8;
-  return { map, normalMap };
+
+  // Derive AO-shaded warm tactile wool albedo directly from loop heightfield
+  const aCan = document.createElement('canvas'); aCan.width = aCan.height = size;
+  const aCtx = aCan.getContext('2d');
+  const aImg = aCtx.createImageData(size, size);
+  const ad = aImg.data;
+  for (let i = 0; i < size * size; i++) {
+    const h = height[i];
+    const speck = (rng() - 0.5) * 0.06;
+    // Deep warm-taupe micro-crevices between loops vs creamy sunlit wool yarn tops
+    const shade = Math.max(0.58, Math.min(1.04, 0.66 + h * 0.38 + speck));
+    const idx = i << 2;
+    ad[idx] = Math.min(255, Math.round(244 * shade));
+    ad[idx + 1] = Math.min(255, Math.round(234 * shade));
+    ad[idx + 2] = Math.min(255, Math.round(218 * shade));
+    ad[idx + 3] = 255;
+  }
+  aCtx.putImageData(aImg, 0, 0);
+
+  const { nCan, rCan } = buildSobelMapsFromHeight(height, size, 3.2, 0.78, 0.98, true);
+  const mk = (can, srgb) => {
+    const t = new THREE.CanvasTexture(can);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(9, 9);
+    t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: mk(aCan, true), normalMap: mk(nCan, false), roughnessMap: mk(rCan, false) };
+}
+
+export function createSlubLinenMaps() {
+  const size = 256;
+  const rng = mulberry32(618);
+  const height = new Float32Array(size * size);
+  const rowTone = new Float32Array(size);
+  const colTone = new Float32Array(size);
+  for (let i = 0; i < size; i++) {
+    rowTone[i] = 0.88 + rng() * 0.24;
+    colTone[i] = 0.88 + rng() * 0.24;
+  }
+
+  const aCan = document.createElement('canvas'); aCan.width = aCan.height = size;
+  const aCtx = aCan.getContext('2d');
+  const aImg = aCtx.createImageData(size, size);
+  const ad = aImg.data;
+
+  for (let y = 0; y < size; y++) {
+    const weftPhase = Math.sin(y * 1.5708);
+    const rowIdx = Math.floor(y / 2);
+    for (let x = 0; x < size; x++) {
+      const warpPhase = Math.sin(x * 1.5708);
+      const colIdx = Math.floor(x / 2);
+      const over = ((rowIdx + colIdx) & 1) === 0;
+      const thread = over ? (0.55 + 0.45 * Math.abs(warpPhase)) * colTone[colIdx]
+                          : (0.55 + 0.45 * Math.abs(weftPhase)) * rowTone[rowIdx];
+      const slub = (rng() < 0.015 ? 0.16 : 0) + (rng() - 0.5) * 0.05;
+      const h = Math.max(0.08, Math.min(1.0, thread * 0.78 + slub));
+      height[y * size + x] = h;
+
+      const idx = (y * size + x) << 2;
+      const lum = 0.74 + h * 0.28;
+      ad[idx] = Math.min(255, Math.round(240 * lum));
+      ad[idx + 1] = Math.min(255, Math.round(230 * lum));
+      ad[idx + 2] = Math.min(255, Math.round(215 * lum));
+      ad[idx + 3] = 255;
+    }
+  }
+  aCtx.putImageData(aImg, 0, 0);
+  const { nCan, rCan } = buildSobelMapsFromHeight(height, size, 2.2, 0.74, 0.96, true);
+  const mk = (can, srgb) => {
+    const t = new THREE.CanvasTexture(can);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(6, 6);
+    t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: mk(aCan, true), normalMap: mk(nCan, false), roughnessMap: mk(rCan, false) };
+}
+
+export function createVelvetNubuckMaps() {
+  const size = 256;
+  const rng = mulberry32(947);
+  const height = new Float32Array(size * size);
+  const aCan = document.createElement('canvas'); aCan.width = aCan.height = size;
+  const aCtx = aCan.getContext('2d');
+  const aImg = aCtx.createImageData(size, size);
+  const ad = aImg.data;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      // Subtle buttery brushed velvet nap micro-pile (no coarse stripes!)
+      const nap = 0.5 + 0.08 * Math.sin(x * 0.0245 + Math.cos(y * 0.0245) * 1.4) * Math.cos(y * 0.0245);
+      const pile = (rng() - 0.5) * 0.24;
+      const h = Math.max(0.05, Math.min(1.0, nap + pile));
+      height[y * size + x] = h;
+      const shade = 0.86 + h * 0.16;
+      const idx = (y * size + x) << 2;
+      ad[idx] = Math.min(255, Math.round(230 * shade));
+      ad[idx + 1] = Math.min(255, Math.round(218 * shade));
+      ad[idx + 2] = Math.min(255, Math.round(206 * shade));
+      ad[idx + 3] = 255;
+    }
+  }
+  aCtx.putImageData(aImg, 0, 0);
+  const { nCan, rCan } = buildSobelMapsFromHeight(height, size, 1.15, 0.72, 0.92, true);
+  const mk = (can, srgb) => {
+    const t = new THREE.CanvasTexture(can);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(7, 7);
+    t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: mk(aCan, true), normalMap: mk(nCan, false), roughnessMap: mk(rCan, false) };
+}
+
+export function createPebbledLeatherMaps() {
+  const size = 256;
+  const rng = mulberry32(1307);
+  const grid = 40;
+  const cellW = size / grid;
+  const pts = [];
+  for (let gy = 0; gy < grid; gy++) {
+    for (let gx = 0; gx < grid; gx++) {
+      pts.push([(gx + 0.15 + rng() * 0.70) * cellW, (gy + 0.15 + rng() * 0.70) * cellW, 0.86 + rng() * 0.24]);
+    }
+  }
+
+  const height = new Float32Array(size * size);
+  const aCan = document.createElement('canvas'); aCan.width = aCan.height = size;
+  const aCtx = aCan.getContext('2d');
+  const aImg = aCtx.createImageData(size, size);
+  const ad = aImg.data;
+
+  for (let y = 0; y < size; y++) {
+    const gy0 = Math.floor(y / cellW);
+    for (let x = 0; x < size; x++) {
+      const gx0 = Math.floor(x / cellW);
+      let d1 = 1e9, d2 = 1e9, tone = 1.0;
+      for (let oy = -1; oy <= 1; oy++) {
+        const cy = (gy0 + oy + grid) % grid;
+        for (let ox = -1; ox <= 1; ox++) {
+          const cx = (gx0 + ox + grid) % grid;
+          const p = pts[cy * grid + cx];
+          let dx = Math.abs(x - p[0]); if (dx > size * 0.5) dx = size - dx;
+          let dy = Math.abs(y - p[1]); if (dy > size * 0.5) dy = size - dy;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < d1) { d2 = d1; d1 = dist; tone = p[2]; }
+          else if (dist < d2) { d2 = dist; }
+        }
+      }
+      const crease = smoothstepJS(0.35, 2.4, d2 - d1);
+      const oilPatch = 0.92 + 0.08 * Math.sin(x * 0.049 + y * 0.0245);
+      const h = Math.max(0.05, Math.min(1.0, crease * 0.85 * tone + (rng() - 0.5) * 0.03));
+      height[y * size + x] = h;
+
+      const idx = (y * size + x) << 2;
+      const sh = (0.64 + 0.36 * crease) * oilPatch * (0.94 + 0.08 * tone);
+      ad[idx] = Math.min(255, Math.round(146 * sh));
+      ad[idx + 1] = Math.min(255, Math.round(78 * sh));
+      ad[idx + 2] = Math.min(255, Math.round(38 * sh));
+      ad[idx + 3] = 255;
+    }
+  }
+  aCtx.putImageData(aImg, 0, 0);
+  const { nCan, rCan } = buildSobelMapsFromHeight(height, size, 1.9, 0.28, 0.58, true);
+  const mk = (can, srgb) => {
+    const t = new THREE.CanvasTexture(can);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(2.2, 2.2);
+    t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: mk(aCan, true), normalMap: mk(nCan, false), roughnessMap: mk(rCan, false) };
+}
+
+export function createBrushedMetalMicroMaps() {
+  const size = 256;
+  const rng = mulberry32(2203);
+  const height = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    const rowBase = (rng() - 0.5) * 0.34;
+    for (let x = 0; x < size; x++) {
+      // Fine horizontal lathe/brushed satin hairline grain
+      const streak = rowBase + Math.sin(y * 1.9 + x * 0.049) * 0.14 + (rng() - 0.5) * 0.10;
+      height[y * size + x] = Math.max(0.05, Math.min(0.95, 0.5 + streak));
+    }
+  }
+  const { nCan, rCan } = buildSobelMapsFromHeight(height, size, 0.85, 0.16, 0.36, true);
+  const mk = (can) => {
+    const t = new THREE.CanvasTexture(can);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(3, 3);
+    t.anisotropy = 8;
+    return t;
+  };
+  return { normalMap: mk(nCan), roughnessMap: mk(rCan) };
+}
+
+export function createCeramicStonewareMaps() {
+  const size = 256;
+  const rng = mulberry32(3109);
+  const height = new Float32Array(size * size);
+  const aCan = document.createElement('canvas'); aCan.width = aCan.height = size;
+  const aCtx = aCan.getContext('2d');
+  const aImg = aCtx.createImageData(size, size);
+  const ad = aImg.data;
+
+  for (let y = 0; y < size; y++) {
+    // Subtle hand-thrown potter's-wheel horizontal ribs
+    const rib = Math.sin(y * 0.3927) * 0.14 + Math.sin(y * 0.147) * 0.08;
+    for (let x = 0; x < size; x++) {
+      const grain = (rng() - 0.5) * 0.14;
+      const mineralSpeck = rng() < 0.018 ? -0.34 : 0.0;
+      const h = Math.max(0.05, Math.min(1.0, 0.56 + rib + grain + mineralSpeck * 0.5));
+      height[y * size + x] = h;
+      const lum = Math.max(0.38, Math.min(1.0, 0.88 + rib * 0.16 + grain * 0.25 + mineralSpeck));
+      const idx = (y * size + x) << 2;
+      ad[idx] = Math.min(255, Math.round(238 * lum));
+      ad[idx + 1] = Math.min(255, Math.round(229 * lum));
+      ad[idx + 2] = Math.min(255, Math.round(216 * lum));
+      ad[idx + 3] = 255;
+    }
+  }
+  aCtx.putImageData(aImg, 0, 0);
+  const { nCan, rCan } = buildSobelMapsFromHeight(height, size, 1.5, 0.34, 0.76, true);
+  const mk = (can, srgb) => {
+    const t = new THREE.CanvasTexture(can);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(2, 2);
+    t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: mk(aCan, true), normalMap: mk(nCan, false), roughnessMap: mk(rCan, false) };
+}
+
+export function createNeroMarbleMaps() {
+  const size = 256;
+  const rng = mulberry32(4517);
+  const height = new Float32Array(size * size);
+  const aCan = document.createElement('canvas'); aCan.width = aCan.height = size;
+  const aCtx = aCan.getContext('2d');
+  const aImg = aCtx.createImageData(size, size);
+  const ad = aImg.data;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const warp = Math.sin(x * 0.049 + Math.cos(y * 0.049) * 2.4) * 1.4 + Math.cos(y * 0.098 - x * 0.049) * 0.6;
+      const vein1 = Math.pow(Math.max(0, 1.0 - Math.abs(Math.sin((x * 0.0245 + y * 0.049 + warp) * 1.6)) * 5.2), 3.0);
+      const vein2 = Math.pow(Math.max(0, 1.0 - Math.abs(Math.sin((x * 0.073 - y * 0.0245 + warp * 0.7) * 2.1)) * 7.5), 3.0) * 0.45;
+      const v = Math.min(1.0, vein1 + vein2);
+      const cloud = 0.85 + 0.15 * Math.sin(x * 0.049) * Math.cos(y * 0.049) + (rng() - 0.5) * 0.04;
+      height[y * size + x] = Math.max(0.1, Math.min(1.0, 0.72 - v * 0.35 + (rng() - 0.5) * 0.05));
+      const idx = (y * size + x) << 2;
+      ad[idx] = Math.min(255, Math.round(32 * cloud + v * 172));
+      ad[idx + 1] = Math.min(255, Math.round(29 * cloud + v * 158));
+      ad[idx + 2] = Math.min(255, Math.round(27 * cloud + v * 136));
+      ad[idx + 3] = 255;
+    }
+  }
+  aCtx.putImageData(aImg, 0, 0);
+  const { nCan, rCan } = buildSobelMapsFromHeight(height, size, 1.2, 0.24, 0.54, true);
+  const mk = (can, srgb) => {
+    const t = new THREE.CanvasTexture(can);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(1.5, 1.5);
+    t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: mk(aCan, true), normalMap: mk(nCan, false), roughnessMap: mk(rCan, false) };
 }
 
 export function createWovenRugMaps() {
@@ -562,12 +879,17 @@ export function createWovenRugMaps() {
   aCtx.fillStyle = '#DED3C2';
   aCtx.fillRect(0, 0, size, size);
 
+  const rCan = document.createElement('canvas'); rCan.width = rCan.height = size;
+  const rCtx = rCan.getContext('2d');
+  rCtx.fillStyle = '#EAEAEA';
+  rCtx.fillRect(0, 0, size, size);
+
   const nCan = document.createElement('canvas'); nCan.width = nCan.height = size;
   const nCtx = nCan.getContext('2d');
   nCtx.fillStyle = '#8080FF';
   nCtx.fillRect(0, 0, size, size);
 
-  // Hand-loomed speckled oatmeal & warm greige wool bouclé rug (matches architectural reel!)
+  // Hand-loomed speckled oatmeal & warm greige wool bouclé rug with crisp knot shading
   const step = 6;
   for (let y = 0; y < size; y += step) {
     const rowVar = (rng() - 0.5) * 14;
@@ -575,23 +897,35 @@ export function createWovenRugMaps() {
       const alt = ((x / step) + (y / step)) % 2 === 0;
       const fleck = rng();
       let base = 204 + rowVar + Math.floor(rng() * 28) + (alt ? 7 : -7);
-      if (fleck < 0.08) base -= 42; // subtle organic dark wool speckle
-      else if (fleck > 0.88) base += 18; // soft cream slub highlight
-      base = Math.max(124, Math.min(246, Math.round(base)));
+      if (fleck < 0.09) base -= 44; // subtle organic dark wool speckle
+      else if (fleck > 0.87) base += 18; // soft cream slub highlight
+      base = Math.max(118, Math.min(246, Math.round(base)));
       aCtx.fillStyle = `rgb(${base},${base - 9},${base - 20})`;
-      aCtx.fillRect(x + 0.6, y + 0.6, step - 1.2, step - 1.2);
-      aCtx.fillStyle = 'rgba(132,118,98,0.16)';
-      aCtx.fillRect(x, y, step, 0.8);
+      aCtx.fillRect(x + 0.7, y + 0.7, step - 1.4, step - 1.4);
+      // Recessed warp/weft knot shadow groove
+      aCtx.fillStyle = 'rgba(102,88,70,0.28)';
+      aCtx.fillRect(x, y, step, 1.0);
+      aCtx.fillRect(x, y, 0.9, step);
 
-      nCtx.fillStyle = alt ? 'rgb(154,118,236)' : 'rgb(102,148,236)';
-      nCtx.fillRect(x + 0.6, y + 0.6, step - 1.2, step - 1.2);
+      const rv = alt ? 214 + Math.floor(rng() * 22) : 232 + Math.floor(rng() * 18);
+      rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rCtx.fillRect(x + 0.7, y + 0.7, step - 1.4, step - 1.4);
+      rCtx.fillStyle = '#FAFAFA';
+      rCtx.fillRect(x, y, step, 1.0);
+
+      nCtx.fillStyle = alt ? 'rgb(166,110,230)' : 'rgb(92,154,230)';
+      nCtx.fillRect(x + 0.7, y + 0.7, step - 1.4, step - 1.4);
+      nCtx.fillStyle = 'rgb(128,74,220)';
+      nCtx.fillRect(x, y, step, 1.0);
     }
   }
   const map = new THREE.CanvasTexture(aCan);
   map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(0.72, 0.72); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const normalMap = new THREE.CanvasTexture(nCan);
   normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping; normalMap.repeat.set(0.72, 0.72); normalMap.anisotropy = 8;
-  return { map, normalMap };
+  const roughnessMap = new THREE.CanvasTexture(rCan);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping; roughnessMap.repeat.set(0.72, 0.72); roughnessMap.anisotropy = 8;
+  return { map, normalMap, roughnessMap };
 }
 
 export function createBrushedCopperMaps() {
@@ -881,25 +1215,26 @@ export function createGolfTurfTexture() {
   const rng = mulberry32(552);
   const c = document.createElement('canvas'); c.width = c.height = size;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#3B5428';
+  ctx.fillStyle = '#334E24';
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle championship golf fairway mowing stripes!
+  // Subtle championship golf fairway mowing stripes with organic blend
   for (let s = 0; s < size; s += 64) {
-    ctx.fillStyle = (s / 64) % 2 === 0 ? 'rgba(110,144,68,0.12)' : 'rgba(26,44,18,0.10)';
+    ctx.fillStyle = (s / 64) % 2 === 0 ? 'rgba(116,154,70,0.16)' : 'rgba(20,38,14,0.13)';
     ctx.fillRect(s, 0, 32, size);
   }
-  for (let i = 0; i < 420; i++) {
-    const x = rng() * size, y = rng() * size, r = 14 + rng() * 52;
+  for (let i = 0; i < 480; i++) {
+    const x = rng() * size, y = rng() * size, r = 14 + rng() * 54;
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, rng() > 0.52 ? 'rgba(94, 126, 56, 0.14)' : 'rgba(28, 48, 20, 0.14)');
+    const roll = rng();
+    g.addColorStop(0, roll > 0.62 ? 'rgba(98, 134, 58, 0.16)' : (roll > 0.24 ? 'rgba(24, 46, 18, 0.16)' : 'rgba(138, 128, 86, 0.10)'));
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  for (let i = 0; i < 9500; i++) {
-    ctx.fillStyle = rng() > 0.5 ? 'rgba(122, 154, 74, 0.18)' : 'rgba(24, 42, 16, 0.18)';
-    ctx.fillRect(rng() * size, rng() * size, 1.5, 2.2);
+  for (let i = 0; i < 12000; i++) {
+    ctx.fillStyle = rng() > 0.48 ? 'rgba(128, 162, 76, 0.22)' : 'rgba(20, 40, 14, 0.22)';
+    ctx.fillRect(rng() * size, rng() * size, 1.5, 2.4);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(16, 16); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
@@ -964,30 +1299,51 @@ export function createPalmFrondTexture() {
   return tex;
 }
 
-export function createFlutedWoodNormalMap(flutes = 48) {
-  const c = document.createElement('canvas'); c.width = c.height = 512;
-  const ctx = c.getContext('2d');
-  const imgData = ctx.createImageData(512, 512);
-  const d = imgData.data;
+export function createFlutedWoodMaps(flutes = 48) {
+  const size = 512;
+  const nCan = document.createElement('canvas'); nCan.width = nCan.height = size;
+  const nCtx = nCan.getContext('2d');
+  const nImg = nCtx.createImageData(size, size);
+  const nd = nImg.data;
 
-  for (let y = 0; y < 512; y++) {
-    for (let x = 0; x < 512; x++) {
-      const u = (x / 512) * flutes * Math.PI * 2;
-      const nx = Math.cos(u) * 0.46 + Math.sin(x * 1.9 + y * 0.15) * 0.03;
-      const ny = Math.sin(y * 0.35 + x * 0.2) * 0.025;
-      const nz = Math.sqrt(Math.max(0.15, 1.0 - nx * nx - ny * ny));
-      const idx = (y * 512 + x) * 4;
-      d[idx] = Math.round((nx * 0.5 + 0.5) * 255);
-      d[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
-      d[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
-      d[idx + 3] = 255;
+  const rCan = document.createElement('canvas'); rCan.width = rCan.height = size;
+  const rCtx = rCan.getContext('2d');
+  const rImg = rCtx.createImageData(size, size);
+  const rd = rImg.data;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * flutes * Math.PI * 2;
+      const ridge = Math.sin(u) * 0.5 + 0.5; // 0 in shadow valley, 1 on flute crown
+      const grain = Math.sin(x * 1.9 + y * 0.12) * 0.04 + Math.cos(y * 0.28 + x * 0.35) * 0.025;
+      const nx = Math.cos(u) * 0.62 + grain;
+      const ny = Math.sin(y * 0.35 + x * 0.2) * 0.03;
+      const nz = Math.sqrt(Math.max(0.18, 1.0 - nx * nx - ny * ny));
+      const idx = (y * size + x) << 2;
+      nd[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      nd[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      nd[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      nd[idx + 3] = 255;
+
+      // Satin oiled wood crowns (0.40) vs matte recessed flute valleys (0.86)
+      const rv = Math.round((0.86 - ridge * 0.44 + grain * 0.35) * 255);
+      rd[idx] = rd[idx + 1] = rd[idx + 2] = Math.max(70, Math.min(242, rv));
+      rd[idx + 3] = 255;
     }
   }
-  ctx.putImageData(imgData, 0, 0);
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 16;
-  return tex;
+  nCtx.putImageData(nImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+  const mk = (can) => {
+    const tex = new THREE.CanvasTexture(can);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 16;
+    return tex;
+  };
+  return { normalMap: mk(nCan), roughnessMap: mk(rCan) };
+}
+
+export function createFlutedWoodNormalMap(flutes = 48) {
+  return createFlutedWoodMaps(flutes).normalMap;
 }
 
 export function createStoneMicroNormalMap() {

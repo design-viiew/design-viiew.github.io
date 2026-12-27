@@ -73,7 +73,7 @@ export function buildGarden(room) {
   tree.position.set(-1.85, 0, -1.92);
   scene.add(tree);
 
-  const stone = mats.travertine;
+  const stone = mats.planterStone || mats.travertine;
   const profile = [
     [0.01, 0], [0.82, 0], [0.90, 0.06], [0.93, 0.26],
     [0.91, 0.34], [0.85, 0.37], [0.77, 0.37], [0.74, 0.32], [0.73, 0.22], [0.01, 0.22]
@@ -106,26 +106,34 @@ export function buildGarden(room) {
   room._addShadowDecal(-1.85, -1.92, 2.38, 2.38, 0.003);
   room.colliders.push({ minX: -2.74, maxX: -0.96, minZ: -2.80, maxZ: -1.04 });
 
-  // High-detail gnarled olive/ficus bark texture (TubeGeometry U runs along trunk height, V wraps around circumference)
+  // High-detail gnarled Mediterranean olive bark PBR (albedo + true Sobel normalMap + matte roughnessMap, seamless periodic wrap!)
+  const barkSize = 256;
   const barkCanvas = document.createElement('canvas');
-  barkCanvas.width = 512; barkCanvas.height = 512;
+  barkCanvas.width = barkCanvas.height = barkSize;
   const ctx = barkCanvas.getContext('2d');
-  ctx.fillStyle = '#6A5544';
-  ctx.fillRect(0, 0, 512, 512);
-  // Deep longitudinal twisted fissures along U (x-axis) with seamless periodic wrapping across 512px borders!
-  for (let i = 0; i < 3600; i++) {
-    const x = rand() * 512, y = rand() * 512;
-    const dx1 = 18 + rand() * 26, dy1 = (rand() - 0.5) * 10;
-    const dx2 = 42 + rand() * 34, dy2 = (rand() - 0.5) * 14;
-    const dx3 = 74 + rand() * 52, dy3 = (rand() - 0.5) * 8;
-    const dark = rand() < 0.54;
-    ctx.strokeStyle = dark ? 'rgba(34,23,15,0.44)' : 'rgba(182,164,142,0.28)';
-    ctx.lineWidth = 0.6 + rand() * 2.5;
-    for (const ox of [0, -512]) {
-      if (ox === -512 && x + dx3 <= 512) continue;
-      for (const oy of [0, -512, 512]) {
-        if (oy === -512 && y < 490) continue;
-        if (oy === 512 && y > 22) continue;
+  ctx.fillStyle = '#746353';
+  ctx.fillRect(0, 0, barkSize, barkSize);
+  // Subtle silvery-ash weathered Mediterranean olive bark mottling
+  for (let i = 0; i < 240; i++) {
+    const x = rand() * barkSize, y = rand() * barkSize, r = 10 + rand() * 24;
+    const warm = rand() > 0.45;
+    ctx.fillStyle = warm ? 'rgba(176,162,146,0.12)' : 'rgba(54,42,32,0.14)';
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  // Deep longitudinal twisted fissures along U (x-axis) with seamless periodic wrapping across borders!
+  for (let i = 0; i < 2400; i++) {
+    const x = rand() * barkSize, y = rand() * barkSize;
+    const dx1 = 9 + rand() * 14, dy1 = (rand() - 0.5) * 6;
+    const dx2 = 22 + rand() * 18, dy2 = (rand() - 0.5) * 8;
+    const dx3 = 38 + rand() * 28, dy3 = (rand() - 0.5) * 5;
+    const roll = rand();
+    ctx.strokeStyle = roll < 0.50 ? 'rgba(30,22,15,0.52)' : (roll < 0.86 ? 'rgba(188,176,160,0.34)' : 'rgba(98,106,76,0.22)');
+    ctx.lineWidth = 0.5 + rand() * 1.9;
+    for (const ox of [0, -barkSize]) {
+      if (ox === -barkSize && x + dx3 <= barkSize) continue;
+      for (const oy of [0, -barkSize, barkSize]) {
+        if (oy === -barkSize && y < barkSize - 14) continue;
+        if (oy === barkSize && y > 14) continue;
         ctx.beginPath();
         ctx.moveTo(x + ox, y + oy);
         ctx.bezierCurveTo(x + ox + dx1, y + oy + dy1, x + ox + dx2, y + oy + dy2, x + ox + dx3, y + oy + dy3);
@@ -133,18 +141,55 @@ export function buildGarden(room) {
       }
     }
   }
-  const barkMap = new T.CanvasTexture(barkCanvas);
-  barkMap.colorSpace = T.SRGBColorSpace;
-  barkMap.wrapS = barkMap.wrapT = T.RepeatWrapping;
-  barkMap.repeat.set(2.2, 2.4);
-  barkMap.anisotropy = 8;
+  const barkSrc = ctx.getImageData(0, 0, barkSize, barkSize).data;
+  const barkNCan = document.createElement('canvas'); barkNCan.width = barkNCan.height = barkSize;
+  const barkNCtx = barkNCan.getContext('2d');
+  const barkNImg = barkNCtx.createImageData(barkSize, barkSize);
+  const barkRCan = document.createElement('canvas'); barkRCan.width = barkRCan.height = barkSize;
+  const barkRCtx = barkRCan.getContext('2d');
+  const barkRImg = barkRCtx.createImageData(barkSize, barkSize);
+  const bMask = barkSize - 1;
+  const bLum = (x, y) => {
+    const p = (((y & bMask) * barkSize + (x & bMask)) << 2);
+    return (barkSrc[p] * 0.299 + barkSrc[p + 1] * 0.587 + barkSrc[p + 2] * 0.114) / 255;
+  };
+  for (let y = 0; y < barkSize; y++) {
+    for (let x = 0; x < barkSize; x++) {
+      const gx = (bLum(x + 1, y - 1) + 2 * bLum(x + 1, y) + bLum(x + 1, y + 1)) - (bLum(x - 1, y - 1) + 2 * bLum(x - 1, y) + bLum(x - 1, y + 1));
+      const gy = (bLum(x - 1, y + 1) + 2 * bLum(x, y + 1) + bLum(x + 1, y + 1)) - (bLum(x - 1, y - 1) + 2 * bLum(x, y - 1) + bLum(x + 1, y - 1));
+      let nx = -gx * 3.4, ny = -gy * 3.4;
+      const inv = 1.0 / (Math.sqrt(nx * nx + ny * ny + 1.0) || 1.0);
+      nx *= inv; ny *= inv;
+      const idx = (y * barkSize + x) << 2;
+      barkNImg.data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      barkNImg.data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      barkNImg.data[idx + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+      barkNImg.data[idx + 3] = 255;
+      const rv = Math.round((0.98 - bLum(x, y) * 0.16) * 255);
+      barkRImg.data[idx] = barkRImg.data[idx + 1] = barkRImg.data[idx + 2] = Math.max(205, Math.min(252, rv));
+      barkRImg.data[idx + 3] = 255;
+    }
+  }
+  barkNCtx.putImageData(barkNImg, 0, 0);
+  barkRCtx.putImageData(barkRImg, 0, 0);
 
+  const mkBark = (can, srgb) => {
+    const t = new T.CanvasTexture(can);
+    if (srgb) t.colorSpace = T.SRGBColorSpace;
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    t.repeat.set(2.2, 2.4);
+    t.anisotropy = 8;
+    return t;
+  };
   const bark = new T.MeshStandardMaterial({
-    color: 0xD2C3B2,
-    roughness: 0.94,
-    map: barkMap,
-    bumpMap: barkMap,
-    bumpScale: 0.042
+    color: 0xD8CBB9,
+    roughness: 1.0,
+    metalness: 0.0,
+    map: mkBark(barkCanvas, true),
+    normalMap: mkBark(barkNCan, false),
+    normalScale: new T.Vector2(1.25, 1.25),
+    roughnessMap: mkBark(barkRCan, false),
+    envMapIntensity: 0.42
   });
 
   function branch(points, r0, r1, segs = 16, radSegs = 10, flare = 0) {
@@ -203,12 +248,44 @@ export function buildGarden(room) {
   }
   blade.computeVertexNormals();
   blade.setAttribute('color', new T.Float32BufferAttribute(tint, 3));
-  const foliage = new T.MeshStandardMaterial({
-    roughness: 0.62,
+  // Corona Physical Olive Leaf Material: waxy cuticle clearcoat + silvery-sage underside + backlit skylight translucency!
+  const foliage = new T.MeshPhysicalMaterial({
+    roughness: 0.38,
     metalness: 0.02,
+    clearcoat: 0.26,
+    clearcoatRoughness: 0.34,
     vertexColors: true,
-    side: T.DoubleSide
+    side: T.DoubleSide,
+    envMapIntensity: 1.05
   });
+  foliage.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafWorldPos;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvec4 leafWp = modelMatrix * vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nleafWp = modelMatrix * instanceMatrix * vec4(transformed, 1.0);\n#endif\nvLeafWorldPos = leafWp.xyz;'
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafWorldPos;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        // Authentic Mediterranean olive silvery-sage underside on backfaces
+        if (!gl_FrontFacing) {
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.28, 0.34, 0.24), 0.28);
+        }`
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        // Real-time Corona foliage backlit subsurface translucency under the circular skylight
+        vec3 leafSunView = normalize((viewMatrix * vec4(0.08, 0.88, -0.46, 0.0)).xyz);
+        vec3 leafViewDir = normalize(vViewPosition);
+        float backScatter = pow(clamp(dot(leafViewDir, -leafSunView), 0.0, 1.0), 2.8);
+        float crownBias = clamp((vLeafWorldPos.y - 1.85) * 0.62, 0.0, 1.0);
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.50, 1.40, 0.54) * (0.09 + backScatter * 0.42) * (0.36 + 0.64 * crownBias);`
+      );
+  };
 
   const maxLeaves = 7400;
   const canopy = new T.InstancedMesh(blade, foliage, maxLeaves);

@@ -408,10 +408,11 @@ export class ParametricTowerEngine {
     const loader = new THREE.TextureLoader();
     const maxA = this.maxAniso;
     this.travertineTex = loader.load('assets/corona-travertine.webp', (tex) => {
-      const pbr = deriveCoronaPBRMaps(tex.image, { strength: 2.1, roughMin: 0.24, roughMax: 0.70, repeat: [4, 1.8], anisotropy: maxA });
+      const pbr = deriveCoronaPBRMaps(tex.image, { strength: 2.3, roughMin: 0.42, roughMax: 0.80, repeat: [4, 1.8], anisotropy: maxA });
       if (this.slabMatBase && !this.slabMatBase.transparent) {
         this.slabMatBase.normalMap = pbr.normalMap;
         this.slabMatBase.roughnessMap = pbr.roughnessMap;
+        this.slabMatBase.roughness = 1.0;
         this.slabMatBase.needsUpdate = true;
       }
     });
@@ -891,20 +892,20 @@ export class ParametricTowerEngine {
     const lawnMat = injectHorizonBlend(new THREE.MeshStandardMaterial({
       map: this.turfTex,
       normalMap: this.turfNormalTex,
-      normalScale: new THREE.Vector2(0.24, 0.24),
-      color: 0x6F8E4E,
-      roughness: 0.92,
+      normalScale: new THREE.Vector2(0.38, 0.38),
+      color: 0x618244,
+      roughness: 0.94,
       metalness: 0.0,
-      envMapIntensity: 0.34
+      envMapIntensity: 0.30
     }));
     const fairwayMat = injectHorizonBlend(new THREE.MeshStandardMaterial({
       map: this.turfTex,
       normalMap: this.turfNormalTex,
-      normalScale: new THREE.Vector2(0.18, 0.18),
-      color: 0x90AD64,
-      roughness: 0.86,
+      normalScale: new THREE.Vector2(0.28, 0.28),
+      color: 0x82A458,
+      roughness: 0.88,
       metalness: 0.0,
-      envMapIntensity: 0.40
+      envMapIntensity: 0.36
     }));
 
     const segs = IS_MOBILE ? 72 : 128;
@@ -1453,17 +1454,17 @@ export class ParametricTowerEngine {
       : this._injectCoronaArchitecturalAO(new THREE.MeshPhysicalMaterial({
           map: this.travertineTex,
           normalMap: this.stoneNormalTex,
-          normalScale: new THREE.Vector2(0.46, 0.46),
+          normalScale: new THREE.Vector2(0.58, 0.58),
           color: 0xE3D6C3,
-          roughness: 0.46,
-          metalness: 0.03,
-          clearcoat: 0.12,
-          clearcoatRoughness: 0.38,
-          envMapIntensity: 1.02,
+          roughness: 0.58,
+          metalness: 0.02,
+          clearcoat: 0.08,
+          clearcoatRoughness: 0.46,
+          envMapIntensity: 0.88,
           clippingPlanes: cp
         }), 'podium');
 
-    // Architectural Anisotropic Brushed Champagne Bronze (+ Analytical Corona AO)
+    // Architectural Anisotropic Brushed Champagne Bronze (+ Analytical Corona AO, calibrated roughness * roughnessMap!)
     this.bronzeMat = isXray || isVoronoi
       ? new THREE.MeshPhysicalMaterial({
           color: isXray ? 0xD9A466 : 0xA87C5B,
@@ -1474,48 +1475,51 @@ export class ParametricTowerEngine {
           map: this.copperMaps.map,
           roughnessMap: this.copperMaps.roughnessMap,
           normalMap: this.copperMaps.normalMap,
-          normalScale: new THREE.Vector2(0.34, 0.34),
-          color: 0xA87D5C,
-          roughness: 0.26,
+          normalScale: new THREE.Vector2(0.42, 0.42),
+          color: 0xAE8260,
+          roughness: 0.92,
           metalness: 0.89,
           anisotropy: 0.72,
           anisotropyRotation: Math.PI * 0.5,
-          clearcoat: 0.26,
-          clearcoatRoughness: 0.26,
-          envMapIntensity: 1.72,
+          clearcoat: 0.20,
+          clearcoatRoughness: 0.28,
+          envMapIntensity: 1.65,
           clippingPlanes: cp
         }), 'facade');
 
     this.darkBronzeMat = this._injectCoronaArchitecturalAO(new THREE.MeshPhysicalMaterial({
       color: 0x2B1E14,
-      roughness: 0.30,
-      metalness: 0.88,
-      clearcoat: 0.22,
-      envMapIntensity: 1.42,
+      roughness: 0.34,
+      metalness: 0.86,
+      clearcoat: 0.18,
+      clearcoatRoughness: 0.32,
+      envMapIntensity: 1.35,
       clippingPlanes: cp
     }), 'facade');
 
-    // Sculpted Origami Folded Anisotropic Copper Crown Material
+    // Sculpted Origami Folded Anisotropic Copper Crown Material (true satin brushed copper!)
     this.copperMat = new THREE.MeshPhysicalMaterial({
       map: isXray ? null : this.copperMaps.map,
       roughnessMap: isXray ? null : this.copperMaps.roughnessMap,
       normalMap: isXray ? null : this.copperMaps.normalMap,
-      normalScale: new THREE.Vector2(0.40, 0.40),
-      color: isXray ? 0xE2975E : 0xCA7F52,
-      roughness: 0.23,
+      normalScale: new THREE.Vector2(0.48, 0.48),
+      color: isXray ? 0xE2975E : 0xCF8354,
+      roughness: isXray ? 0.24 : 0.86,
       metalness: 0.91,
       anisotropy: 0.82,
       anisotropyRotation: Math.PI * 0.5,
-      clearcoat: 0.36,
-      clearcoatRoughness: 0.20,
-      envMapIntensity: 2.05,
+      clearcoat: 0.28,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 1.92,
       clippingPlanes: cp
     });
 
     this.oakSoffitMat = new THREE.MeshStandardMaterial({
       map: this.oakTex,
-      color: 0x9C6E44,
-      roughness: 0.56,
+      normalMap: this.stoneNormalTex,
+      normalScale: new THREE.Vector2(0.28, 0.28),
+      color: 0xA27347,
+      roughness: 0.62,
       metalness: 0.02,
       clippingPlanes: cp
     });

@@ -30,8 +30,14 @@ import {
   deriveCoronaPBRMaps,
   createVenetianPlasterMaps,
   createBoucleFabricMaps,
+  createSlubLinenMaps,
+  createVelvetNubuckMaps,
+  createPebbledLeatherMaps,
+  createBrushedMetalMicroMaps,
+  createCeramicStonewareMaps,
+  createNeroMarbleMaps,
   createWovenRugMaps,
-  createFlutedWoodNormalMap,
+  createFlutedWoodMaps,
   createStoneMicroNormalMap,
   createSoftShadowDecalTexture,
   createLinenWeaveNormalMap,
@@ -422,18 +428,26 @@ export class WalkablePenthouseEngine {
       );
     };
 
-    // 1. Corona Vein-Cut Roman Travertine PBR (unified .webp — eliminates duplicate 651KB .jpg downloads!)
+    // 1. Corona Vein-Cut Roman Travertine PBR (unified .webp — true roughness=1.0 when roughnessMap attached!)
     this.travTex = trackTex('assets/corona-travertine.webp', (tex) => {
-      const pbrW = deriveCoronaPBRMaps(tex.image, { strength: 2.0, roughMin: 0.18, roughMax: 0.66, repeat: [2, 1.5], anisotropy: maxAniso });
-      const pbrF = deriveCoronaPBRMaps(tex.image, { strength: 1.75, roughMin: 0.20, roughMax: 0.62, repeat: [5, 5], anisotropy: maxAniso });
+      const pbrW = deriveCoronaPBRMaps(tex.image, { strength: 2.35, roughMin: 0.40, roughMax: 0.80, repeat: [2, 1.5], anisotropy: maxAniso });
+      const pbrF = deriveCoronaPBRMaps(tex.image, { strength: 2.0, roughMin: 0.38, roughMax: 0.76, repeat: [5, 5], anisotropy: maxAniso });
       if (this.mats?.travertine) {
         this.mats.travertine.normalMap = pbrW.normalMap;
         this.mats.travertine.roughnessMap = pbrW.roughnessMap;
+        this.mats.travertine.roughness = 1.0;
         this.mats.travertine.needsUpdate = true;
+      }
+      if (this.mats?.planterStone) {
+        this.mats.planterStone.normalMap = pbrW.normalMap;
+        this.mats.planterStone.roughnessMap = pbrW.roughnessMap;
+        this.mats.planterStone.roughness = 1.0;
+        this.mats.planterStone.needsUpdate = true;
       }
       if (this.mats?.travertineFloor) {
         this.mats.travertineFloor.normalMap = pbrF.normalMap;
         this.mats.travertineFloor.roughnessMap = pbrF.roughnessMap;
+        this.mats.travertineFloor.roughness = 1.0;
         this.mats.travertineFloor.needsUpdate = true;
       }
     });
@@ -449,21 +463,13 @@ export class WalkablePenthouseEngine {
     this.travFloorTex.colorSpace = THREE.SRGBColorSpace;
     this.travFloorTex.repeat.set(5, 5);
 
-    // 2. Corona Wide-Plank European White Oak PBR (.webp)
+    // 2. Corona Wide-Plank European White Oak PBR (.webp — calibrated satin oil, zero wet plastic!)
     this.oakFloorTex = trackTex('assets/corona-oak-plank.webp', (tex) => {
-      const pbr = deriveCoronaPBRMaps(tex.image, { strength: 2.1, roughMin: 0.28, roughMax: 0.72, repeat: [5.5, 5.5], anisotropy: maxAniso });
-      const grain = pbr.roughnessMap.clone();
-      grain.repeat.copy(this.oakMillworkTex.repeat);
-      grain.rotation = Math.PI / 2;
-      for (const mat of Object.values(this.mats)) {
-        if (mat.map !== this.oakMillworkTex) continue;
-        mat.roughnessMap = grain;
-        mat.roughness = 0.78;
-        mat.needsUpdate = true;
-      }
+      const pbr = deriveCoronaPBRMaps(tex.image, { strength: 2.35, roughMin: 0.34, roughMax: 0.74, repeat: [5.5, 5.5], anisotropy: maxAniso });
       if (this.mats?.oakFloor) {
         this.mats.oakFloor.normalMap = pbr.normalMap;
         this.mats.oakFloor.roughnessMap = pbr.roughnessMap;
+        this.mats.oakFloor.roughness = 1.0;
         this.mats.oakFloor.needsUpdate = true;
       }
     });
@@ -481,108 +487,151 @@ export class WalkablePenthouseEngine {
     this.oakMillworkTex.anisotropy = maxAniso;
     this.oakMillworkTex.colorSpace = THREE.SRGBColorSpace;
 
-    this.flutedNormal = createFlutedWoodNormalMap(48);
+    this.flutedMaps = createFlutedWoodMaps(48);
+    this.flutedNormal = this.flutedMaps.normalMap;
     this.stoneNormal = createStoneMicroNormalMap();
     this.plasterMaps = createVenetianPlasterMaps();
     this.boucleMaps = createBoucleFabricMaps();
+    this.slubLinenMaps = createSlubLinenMaps();
+    this.velvetMaps = createVelvetNubuckMaps();
+    this.leatherMaps = createPebbledLeatherMaps();
+    this.metalMaps = createBrushedMetalMicroMaps();
+    this.ceramicMaps = createCeramicStonewareMaps();
+    this.neroMaps = createNeroMarbleMaps();
     this.rugMaps = createWovenRugMaps();
     this.shadowDecalTex = createSoftShadowDecalTexture();
 
-    // Core Architectural Materials (Corona-calibrated satin sheen & ZERO white blowout!)
+    // Core Architectural Materials (True Corona Physical Calibration: roughness=1.0 whenever roughnessMap drives range!)
     this.mats = {
       oakFloor: new THREE.MeshPhysicalMaterial({
         map: this.oakFloorTex,
         normalMap: this.stoneNormal,
-        normalScale: new THREE.Vector2(0.42, 0.42),
+        normalScale: new THREE.Vector2(0.62, 0.62),
         color: 0xDFCEBA,
-        roughness: 0.44,
-        metalness: 0.02,
-        clearcoat: 0.22,
-        clearcoatRoughness: 0.34,
-        envMapIntensity: 0.88
+        roughness: 0.52,
+        metalness: 0.01,
+        clearcoat: 0.16,
+        clearcoatRoughness: 0.42,
+        envMapIntensity: 0.76
       }),
       travertine: new THREE.MeshPhysicalMaterial({
         map: this.travTex,
         normalMap: this.stoneNormal,
-        normalScale: new THREE.Vector2(0.68, 0.68),
+        normalScale: new THREE.Vector2(0.82, 0.82),
         color: 0xEAE0D0,
-        roughness: 0.42,
-        metalness: 0.02,
-        clearcoat: 0.16,
-        clearcoatRoughness: 0.32,
-        envMapIntensity: 0.96
+        roughness: 0.56,
+        metalness: 0.01,
+        clearcoat: 0.08,
+        clearcoatRoughness: 0.48,
+        envMapIntensity: 0.80
+      }),
+      planterStone: new THREE.MeshPhysicalMaterial({
+        map: this.travTex,
+        normalMap: this.stoneNormal,
+        normalScale: new THREE.Vector2(0.76, 0.76),
+        color: 0xEAE1D2,
+        roughness: 0.66,
+        metalness: 0.0,
+        clearcoat: 0.03,
+        clearcoatRoughness: 0.62,
+        envMapIntensity: 0.54
       }),
       travertineFloor: new THREE.MeshPhysicalMaterial({
         map: this.travFloorTex,
         normalMap: this.stoneNormal,
-        normalScale: new THREE.Vector2(0.58, 0.58),
+        normalScale: new THREE.Vector2(0.72, 0.72),
         color: 0xE4D8C6,
-        roughness: 0.40,
-        clearcoat: 0.16,
-        clearcoatRoughness: 0.32,
-        envMapIntensity: 0.92
+        roughness: 0.54,
+        clearcoat: 0.10,
+        clearcoatRoughness: 0.44,
+        envMapIntensity: 0.78
       }),
       flutedOak: new THREE.MeshPhysicalMaterial({
         map: this.oakMillworkTex,
-        normalMap: this.flutedNormal,
-        normalScale: new THREE.Vector2(0.50, 0.50),
-        color: 0xAC835B,
-        roughness: 0.44,
-        metalness: 0.03,
-        clearcoat: 0.14,
-        clearcoatRoughness: 0.38,
-        envMapIntensity: 0.84
+        normalMap: this.flutedMaps.normalMap,
+        normalScale: new THREE.Vector2(0.84, 0.84),
+        roughnessMap: this.flutedMaps.roughnessMap,
+        color: 0xB0865E,
+        roughness: 1.0,
+        metalness: 0.02,
+        clearcoat: 0.12,
+        clearcoatRoughness: 0.44,
+        envMapIntensity: 0.78
       }),
       flutedWalnut: new THREE.MeshPhysicalMaterial({
         map: this.oakMillworkTex,
-        normalMap: this.flutedNormal,
-        normalScale: new THREE.Vector2(0.50, 0.50),
-        color: 0x452C1B,
-        roughness: 0.44,
-        metalness: 0.04,
-        clearcoat: 0.18,
-        clearcoatRoughness: 0.34,
-        envMapIntensity: 0.88
+        normalMap: this.flutedMaps.normalMap,
+        normalScale: new THREE.Vector2(0.86, 0.86),
+        roughnessMap: this.flutedMaps.roughnessMap,
+        color: 0x4A2F1D,
+        roughness: 1.0,
+        metalness: 0.03,
+        clearcoat: 0.16,
+        clearcoatRoughness: 0.38,
+        envMapIntensity: 0.84
       }),
       plasterWall: new THREE.MeshPhysicalMaterial({
         map: this.plasterMaps.map,
         normalMap: this.plasterMaps.normalMap,
-        normalScale: new THREE.Vector2(0.18, 0.18),
+        normalScale: new THREE.Vector2(0.24, 0.24),
         roughnessMap: this.plasterMaps.roughnessMap,
         color: 0xEEE6D8,
-        roughness: 0.92,
+        roughness: 0.96,
         metalness: 0.0,
-        envMapIntensity: 0.36
+        envMapIntensity: 0.34
       }),
       brushedBrass: new THREE.MeshPhysicalMaterial({
-        color: 0xBF894C,
-        roughness: 0.18,
-        metalness: 0.92,
-        anisotropy: 0.78,
-        clearcoat: 0.48,
-        clearcoatRoughness: 0.14,
-        envMapIntensity: 2.0
+        color: 0xC69254,
+        normalMap: this.metalMaps.normalMap,
+        normalScale: new THREE.Vector2(0.32, 0.32),
+        roughnessMap: this.metalMaps.roughnessMap,
+        roughness: 0.92,
+        metalness: 0.93,
+        anisotropy: 0.76,
+        clearcoat: 0.28,
+        clearcoatRoughness: 0.22,
+        envMapIntensity: 1.85
       }),
       darkBronze: new THREE.MeshPhysicalMaterial({
-        color: 0x2A1D14,
-        roughness: 0.24,
-        metalness: 0.88,
-        anisotropy: 0.55,
-        clearcoat: 0.28,
-        envMapIntensity: 1.55
+        color: 0x2D1F16,
+        normalMap: this.metalMaps.normalMap,
+        normalScale: new THREE.Vector2(0.26, 0.26),
+        roughnessMap: this.metalMaps.roughnessMap,
+        roughness: 1.0,
+        metalness: 0.86,
+        anisotropy: 0.58,
+        clearcoat: 0.20,
+        clearcoatRoughness: 0.30,
+        envMapIntensity: 1.45
       }),
       stainlessSteel: new THREE.MeshPhysicalMaterial({
-        color: 0xA89580,
-        roughness: 0.20,
+        color: 0xB8ADA0,
+        normalMap: this.metalMaps.normalMap,
+        normalScale: new THREE.Vector2(0.30, 0.30),
+        roughnessMap: this.metalMaps.roughnessMap,
+        roughness: 0.96,
         metalness: 0.92,
-        anisotropy: 0.70,
-        clearcoat: 0.40,
-        envMapIntensity: 1.85
+        anisotropy: 0.74,
+        clearcoat: 0.26,
+        clearcoatRoughness: 0.24,
+        envMapIntensity: 1.75
+      }),
+      neroMarble: new THREE.MeshPhysicalMaterial({
+        map: this.neroMaps.map,
+        normalMap: this.neroMaps.normalMap,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughnessMap: this.neroMaps.roughnessMap,
+        color: 0xFFFFFF,
+        roughness: 1.0,
+        metalness: 0.02,
+        clearcoat: 0.24,
+        clearcoatRoughness: 0.28,
+        envMapIntensity: 1.05
       }),
       smokedGlass: new THREE.MeshPhysicalMaterial({
         color: 0x161210,
         transparent: true,
-        opacity: 0.68,
+        opacity: 0.72,
         roughness: 0.04,
         metalness: 0.28,
         clearcoat: 1.0,
@@ -593,73 +642,119 @@ export class WalkablePenthouseEngine {
         color: 0xD2C4B2,
         transparent: true,
         opacity: 0.11,
-        roughness: 0.09,
+        roughness: 0.08,
         metalness: 0.12,
-        clearcoat: 0.22,
-        clearcoatRoughness: 0.14,
+        clearcoat: 0.24,
+        clearcoatRoughness: 0.12,
         envMapIntensity: 0.95
+      }),
+      showerGlass: new THREE.MeshPhysicalMaterial({
+        color: 0xC8DFD8,
+        transparent: true,
+        opacity: 0.14,
+        roughness: 0.03,
+        metalness: 0.12,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.02,
+        envMapIntensity: 1.35
       }),
       boucleCream: new THREE.MeshPhysicalMaterial({
         map: this.boucleMaps.map,
         normalMap: this.boucleMaps.normalMap,
-        normalScale: new THREE.Vector2(0.68, 0.68),
-        color: 0xEAE1D4,
-        roughness: 0.95,
+        normalScale: new THREE.Vector2(1.08, 1.08),
+        roughnessMap: this.boucleMaps.roughnessMap,
+        color: 0xEFE6D8,
+        roughness: 1.0,
         metalness: 0.0,
-        sheen: 0.65,
-        sheenRoughness: 0.66,
-        sheenColor: new THREE.Color(0xF6EFE4),
+        sheen: 0.78,
+        sheenRoughness: 0.56,
+        sheenColor: new THREE.Color(0xFAF3E8),
         envMapIntensity: 0.38
       }),
       linenPillow: new THREE.MeshPhysicalMaterial({
-        map: this.boucleMaps.map,
-        normalMap: this.boucleMaps.normalMap,
-        normalScale: new THREE.Vector2(0.52, 0.52),
-        color: 0xC6B298,
-        roughness: 0.93,
-        sheen: 0.54,
-        sheenRoughness: 0.72,
-        sheenColor: new THREE.Color(0xE8DAC6),
-        envMapIntensity: 0.38
+        map: this.slubLinenMaps.map,
+        normalMap: this.slubLinenMaps.normalMap,
+        normalScale: new THREE.Vector2(0.86, 0.86),
+        roughnessMap: this.slubLinenMaps.roughnessMap,
+        color: 0xCBB79C,
+        roughness: 1.0,
+        sheen: 0.62,
+        sheenRoughness: 0.68,
+        sheenColor: new THREE.Color(0xEFE1CE),
+        envMapIntensity: 0.36
       }),
       espressoPillow: new THREE.MeshPhysicalMaterial({
-        map: this.boucleMaps.map,
-        normalMap: this.boucleMaps.normalMap,
-        normalScale: new THREE.Vector2(0.56, 0.56),
-        color: 0x57483C,
-        roughness: 0.92,
-        sheen: 0.48,
-        sheenRoughness: 0.70,
-        sheenColor: new THREE.Color(0x8D7B6C),
+        map: this.velvetMaps.map,
+        normalMap: this.velvetMaps.normalMap,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughnessMap: this.velvetMaps.roughnessMap,
+        color: 0x5B493D,
+        roughness: 1.0,
+        sheen: 0.90,
+        sheenRoughness: 0.34,
+        sheenColor: new THREE.Color(0xA68D79),
         envMapIntensity: 0.36
       }),
       sandPillow: new THREE.MeshPhysicalMaterial({
-        map: this.boucleMaps.map,
-        normalMap: this.boucleMaps.normalMap,
-        normalScale: new THREE.Vector2(0.48, 0.48),
-        color: 0xDED4C5,
-        roughness: 0.94,
-        sheen: 0.58,
-        sheenRoughness: 0.68,
-        sheenColor: new THREE.Color(0xF4ECE0),
-        envMapIntensity: 0.38
+        map: this.slubLinenMaps.map,
+        normalMap: this.slubLinenMaps.normalMap,
+        normalScale: new THREE.Vector2(0.82, 0.82),
+        roughnessMap: this.slubLinenMaps.roughnessMap,
+        color: 0xE2D7C6,
+        roughness: 1.0,
+        sheen: 0.66,
+        sheenRoughness: 0.64,
+        sheenColor: new THREE.Color(0xFAF2E6),
+        envMapIntensity: 0.36
       }),
       cognacLeather: new THREE.MeshPhysicalMaterial({
-        color: 0x6E3818,
-        roughness: 0.28,
-        metalness: 0.05,
+        map: this.leatherMaps.map,
+        normalMap: this.leatherMaps.normalMap,
+        normalScale: new THREE.Vector2(0.56, 0.56),
+        roughnessMap: this.leatherMaps.roughnessMap,
+        color: 0xE8D2C0,
+        roughness: 1.0,
+        metalness: 0.02,
+        sheen: 0.28,
+        sheenRoughness: 0.52,
+        sheenColor: new THREE.Color(0xC68252),
+        clearcoat: 0.22,
+        clearcoatRoughness: 0.40,
+        envMapIntensity: 1.15
+      }),
+      ceramicVase: new THREE.MeshPhysicalMaterial({
+        map: this.ceramicMaps.map,
+        normalMap: this.ceramicMaps.normalMap,
+        normalScale: new THREE.Vector2(0.68, 0.68),
+        roughnessMap: this.ceramicMaps.roughnessMap,
+        color: 0xEFE7DC,
+        roughness: 1.0,
+        clearcoat: 0.22,
+        clearcoatRoughness: 0.36,
+        envMapIntensity: 0.85
+      }),
+      ceramicBowl: new THREE.MeshPhysicalMaterial({
+        map: this.ceramicMaps.map,
+        normalMap: this.ceramicMaps.normalMap,
+        normalScale: new THREE.Vector2(0.58, 0.58),
+        roughnessMap: this.ceramicMaps.roughnessMap,
+        color: 0x6F5A48,
+        roughness: 0.92,
         clearcoat: 0.42,
-        clearcoatRoughness: 0.24,
-        envMapIntensity: 1.45
+        clearcoatRoughness: 0.22,
+        envMapIntensity: 1.05
       }),
       brushedCopper: new THREE.MeshPhysicalMaterial({
-        color: 0xC87848,
-        roughness: 0.18,
+        color: 0xCC7E4E,
+        normalMap: this.metalMaps.normalMap,
+        normalScale: new THREE.Vector2(0.32, 0.32),
+        roughnessMap: this.metalMaps.roughnessMap,
+        roughness: 0.88,
         metalness: 0.94,
         anisotropy: 0.80,
-        clearcoat: 0.45,
-        clearcoatRoughness: 0.14,
-        envMapIntensity: 2.1
+        clearcoat: 0.30,
+        clearcoatRoughness: 0.20,
+        envMapIntensity: 1.95
       }),
       waterStream: new THREE.MeshPhysicalMaterial({
         color: 0xDAF6FF,
@@ -674,8 +769,8 @@ export class WalkablePenthouseEngine {
       })
     };
 
-    // Analytical Corona Room Corner GI & Furniture Contact Ambient Occlusion (0 extra passes!)
-    const injectInteriorCoronaGI = (mat) => {
+    // Analytical Corona Room Corner GI, Fluted-Valley Crevice AO & Warm Bounce (0 extra passes!)
+    const injectInteriorCoronaGI = (mat, isFluted = false) => {
       mat.onBeforeCompile = (shader) => {
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nvarying vec3 vGiWorldPos;\nvarying vec3 vGiWorldNorm;')
@@ -704,19 +799,20 @@ export class WalkablePenthouseEngine {
             float islDz = max(0.0, abs(gp.z + 0.35) - 0.62);
             float islAO = mix(0.56, 1.0, smoothstep(0.0, 0.42, length(vec2(islDx, islDz)) + gp.y * 1.4));
             float millAO = (gp.x > 1.55 && gp.z < 3.75) ? mix(0.62, 1.0, smoothstep(2.96, 2.45, gp.z) + smoothstep(0.0, 0.45, gp.y)) : 1.0;
-            float totalGI_AO = cornerCrease * min(1.0, islAO) * min(1.0, millAO);
+            ${isFluted ? 'float fluteAO = mix(0.72, 1.0, smoothstep(0.84, 0.42, roughnessFactor));' : 'float fluteAO = 1.0;'}
+            float totalGI_AO = cornerCrease * min(1.0, islAO) * min(1.0, millAO) * fluteAO;
 
             reflectedLight.indirectDiffuse *= totalGI_AO;
-            reflectedLight.indirectSpecular *= mix(0.52, 1.0, totalGI_AO);
-            // Warm Corona oak-floor bounce onto lower plaster walls
-            float bounceMask = smoothstep(1.6, 0.05, gp.y) * max(0.0, 1.0 - abs(vGiWorldNorm.y));
-            reflectedLight.indirectDiffuse += vec3(0.045, 0.028, 0.014) * bounceMask * totalGI_AO;`
+            reflectedLight.indirectSpecular *= mix(0.50, 1.0, totalGI_AO);
+            // Warm Corona oak-floor bounce onto lower plaster & travertine walls
+            float bounceMask = smoothstep(1.65, 0.05, gp.y) * max(0.0, 1.0 - abs(vGiWorldNorm.y));
+            reflectedLight.indirectDiffuse += vec3(0.048, 0.030, 0.015) * bounceMask * totalGI_AO;`
           );
       };
       return mat;
     };
-    ['oakFloor', 'travertine', 'travertineFloor', 'flutedOak', 'flutedWalnut', 'plasterWall'].forEach((k) => {
-      if (this.mats[k]) injectInteriorCoronaGI(this.mats[k]);
+    ['oakFloor', 'travertine', 'planterStone', 'travertineFloor', 'flutedOak', 'flutedWalnut', 'plasterWall'].forEach((k) => {
+      if (this.mats[k]) injectInteriorCoronaGI(this.mats[k], k === 'flutedOak' || k === 'flutedWalnut');
     });
   }
 
@@ -1299,12 +1395,17 @@ export class WalkablePenthouseEngine {
     // 2. CORONA-SCULPTED BOUCLÉ SECTIONAL SOFA + CHUNKY WOVEN WOOL RUG + ROUNDED TRAVERTINE TABLE
     const rug = new THREE.Mesh(
       makeRoundedSlabGeo(4.4, 3.8, 0.032, 0.08, 0.008),
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         map: this.rugMaps.map,
         normalMap: this.rugMaps.normalMap,
-        normalScale: new THREE.Vector2(0.85, 0.85),
+        normalScale: new THREE.Vector2(1.15, 1.15),
+        roughnessMap: this.rugMaps.roughnessMap,
         color: 0xECE3D4,
-        roughness: 0.96
+        roughness: 1.0,
+        sheen: 0.56,
+        sheenRoughness: 0.78,
+        sheenColor: new THREE.Color(0xF5ECDC),
+        envMapIntensity: 0.34
       })
     );
     rug.position.set(-2.5, 0.002, 0.15);
@@ -1427,24 +1528,43 @@ export class WalkablePenthouseEngine {
     nestBase.position.set(-1.76, 0.12, -0.34);
     nestBase.castShadow = true;
 
-    // Sculpted ceramic amphora vase + stacked linen coffee-table art books + matte stoneware bowl
-    const ceramicMat = new THREE.MeshStandardMaterial({ color: 0xE6DDD0, roughness: 0.58 });
+    // Sculpted speckled stoneware ceramic amphora vase + woven-linen coffee-table art books + glazed stoneware bowl
     const vasePts = [
       new THREE.Vector2(0.06, 0), new THREE.Vector2(0.115, 0.08),
       new THREE.Vector2(0.105, 0.18), new THREE.Vector2(0.055, 0.25), new THREE.Vector2(0.065, 0.28)
     ];
-    const vase = new THREE.Mesh(new THREE.LatheGeometry(vasePts, 24), ceramicMat);
+    const vase = new THREE.Mesh(new THREE.LatheGeometry(vasePts, 28), this.mats.ceramicVase);
     vase.position.set(-2.86, 0.425, -0.14);
-    vase.castShadow = true;
-    const book1 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.032, 0.24), new THREE.MeshStandardMaterial({ color: 0x3D352E, roughness: 0.78 }));
+    vase.castShadow = true; vase.receiveShadow = true;
+    const bookDarkMat = new THREE.MeshPhysicalMaterial({
+      map: this.slubLinenMaps.map, normalMap: this.slubLinenMaps.normalMap, normalScale: new THREE.Vector2(0.65, 0.65),
+      roughnessMap: this.slubLinenMaps.roughnessMap, color: 0x3D352E, roughness: 1.0, sheen: 0.35, sheenRoughness: 0.75
+    });
+    const bookLightMat = new THREE.MeshPhysicalMaterial({
+      map: this.slubLinenMaps.map, normalMap: this.slubLinenMaps.normalMap, normalScale: new THREE.Vector2(0.62, 0.62),
+      roughnessMap: this.slubLinenMaps.roughnessMap, color: 0xEAE2D6, roughness: 1.0, sheen: 0.40, sheenRoughness: 0.74
+    });
+    const pagesMat = new THREE.MeshStandardMaterial({ color: 0xF5EFE4, roughness: 0.90 });
+    const book1 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.032, 0.24), bookDarkMat);
     book1.position.set(-2.45, 0.44, 0.08); book1.rotation.y = 0.08;
-    book1.castShadow = true;
-    const book2 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.028, 0.21), new THREE.MeshStandardMaterial({ color: 0xEAE2D6, roughness: 0.82 }));
+    book1.castShadow = true; book1.receiveShadow = true;
+    const book1Pages = new THREE.Mesh(new THREE.BoxGeometry(0.305, 0.024, 0.232), pagesMat);
+    book1Pages.position.set(0.008, 0, 0);
+    book1.add(book1Pages);
+    const book2 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.028, 0.21), bookLightMat);
     book2.position.set(-2.44, 0.47, 0.07); book2.rotation.y = -0.04;
-    book2.castShadow = true;
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.07, 0.06, 20), new THREE.MeshStandardMaterial({ color: 0x6B5847, roughness: 0.55 }));
-    bowl.position.set(-2.12, 0.455, -0.18);
-    bowl.castShadow = true;
+    book2.castShadow = true; book2.receiveShadow = true;
+    const book2Pages = new THREE.Mesh(new THREE.BoxGeometry(0.266, 0.020, 0.202), pagesMat);
+    book2Pages.position.set(0.008, 0, 0);
+    book2.add(book2Pages);
+    const bowlPts = [
+      new THREE.Vector2(0.001, 0), new THREE.Vector2(0.072, 0),
+      new THREE.Vector2(0.118, 0.028), new THREE.Vector2(0.132, 0.062),
+      new THREE.Vector2(0.122, 0.064), new THREE.Vector2(0.092, 0.022), new THREE.Vector2(0.001, 0.018)
+    ];
+    const bowl = new THREE.Mesh(new THREE.LatheGeometry(bowlPts, 28), this.mats.ceramicBowl);
+    bowl.position.set(-2.12, 0.425, -0.18);
+    bowl.castShadow = true; bowl.receiveShadow = true;
     this.scene.add(tableTop, tableBase, nestTop, nestBase, vase, book1, book2, bowl);
     this._addShadowDecal(-2.55, -0.05, 1.68, 1.24, rugSurface, 0.42);
     this._addShadowDecal(-1.76, -0.34, 0.96, 0.86, rugSurface, 0.38);
@@ -2414,7 +2534,7 @@ export class WalkablePenthouseEngine {
     // TWO INDEPENDENTLY INTERACTIVE WALL-MOUNTED BRASS VANITY FAUCETS (spaLeft & spaRight)
     this.spaFaucetNodes = {};
     [['spaLeft', 3.45, 'Left'], ['spaRight', 5.15, 'Right']].forEach(([fKey, vx, lbl]) => {
-      const basin = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.04, 0.38), this.mats.stainlessSteel);
+      const basin = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.04, 0.38), this.mats.neroMarble);
       basin.position.set(vx, 0.962, 8.60);
       const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.24, 12).rotateX(Math.PI / 2), this.mats.brushedBrass);
       spout.position.set(vx, 1.14, 8.85);
@@ -2443,8 +2563,8 @@ export class WalkablePenthouseEngine {
       });
     });
 
-    // Walk-In Frameless Glass Rainfall Shower (East Corner x: 6.6..8.3, z: 6.8..9.0)
-    const shGlass = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.95, 2.2), this.mats.clearGlass);
+    // Walk-In Frameless Starphire Glass Rainfall Shower (East Corner x: 6.6..8.3, z: 6.8..9.0)
+    const shGlass = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.95, 2.2), this.mats.showerGlass);
     shGlass.position.set(6.55, 1.475, 7.9);
     const shFrame = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.95, 0.05), this.mats.brushedBrass);
     shFrame.position.set(6.55, 1.475, 6.8);
@@ -2562,8 +2682,7 @@ export class WalkablePenthouseEngine {
   }
 
   _buildLivingTV() {
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(.068,1.08,1.89),
-      new THREE.MeshStandardMaterial({color:0x161618,metalness:.72,roughness:.27}));
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(.068,1.08,1.89), this.mats.darkBronze);
     panel.position.set(-5.445,1.83,-.2);
     const canvas = document.createElement('canvas');
     canvas.width = 512; canvas.height = 288;
@@ -2572,8 +2691,20 @@ export class WalkablePenthouseEngine {
     this.tvTex.colorSpace = THREE.SRGBColorSpace;
     this.tvTex.generateMipmaps = false;
     this.tvTex.minFilter = THREE.LinearFilter;
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.83,1.03),
-      new THREE.MeshBasicMaterial({map:this.tvTex}));
+    // Physical anti-glare obsidian OLED glass: crisp subtle room reflection when OFF, vibrant emission when ON!
+    this.tvScreenMat = new THREE.MeshPhysicalMaterial({
+      color: 0x05070B,
+      map: this.tvTex,
+      emissiveMap: this.tvTex,
+      emissive: new THREE.Color(0xFFFFFF),
+      emissiveIntensity: 0.0,
+      roughness: 0.04,
+      metalness: 0.12,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      envMapIntensity: 0.72
+    });
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.83,1.03), this.tvScreenMat);
     screen.position.set(-5.407,1.83,-.2);
     screen.rotation.y = Math.PI/2;
     this.scene.add(panel,screen);
@@ -2587,6 +2718,7 @@ export class WalkablePenthouseEngine {
 
   toggleTV() {
     this.tvOn = !this.tvOn;
+    if (this.tvScreenMat) this.tvScreenMat.emissiveIntensity = this.tvOn ? 1.0 : 0.0;
     if (!this.tvOn) {
       this.tvCtx.fillStyle = '#091019';
       this.tvCtx.fillRect(0,0,512,288);
@@ -2932,13 +3064,15 @@ export class WalkablePenthouseEngine {
     if (idx === 0) {
       // Desert Bronze Travertine & Natural European Oak (Included)
       this.mats.travertine.color.setHex(0xF7F1E6);
+      if (this.mats.planterStone) this.mats.planterStone.color.setHex(0xEAE1D2);
       this.mats.oakFloor.color.setHex(0xF5EDE2);
       this.mats.flutedOak.color.setHex(0xCFA87C);
-      if (this.mats.boucleCream) this.mats.boucleCream.color.setHex(0xDFD4C4);
+      if (this.mats.boucleCream) this.mats.boucleCream.color.setHex(0xEFE6D8);
       if (this.mats.plasterWall) this.mats.plasterWall.color.setHex(0xEAE0D0);
     } else if (idx === 1) {
       // Smoked Walnut Penthouse (+$42,000)
       this.mats.travertine.color.setHex(0xDFD3C3);
+      if (this.mats.planterStone) this.mats.planterStone.color.setHex(0xD5C8B8);
       this.mats.oakFloor.color.setHex(0x8C6B4F);
       this.mats.flutedOak.color.setHex(0x6E4E35);
       if (this.mats.boucleCream) this.mats.boucleCream.color.setHex(0xC9B9A6);
@@ -2946,6 +3080,7 @@ export class WalkablePenthouseEngine {
     } else {
       // Calacatta Marble & Pale Nordic Ash (+$68,000)
       this.mats.travertine.color.setHex(0xFAFAFC);
+      if (this.mats.planterStone) this.mats.planterStone.color.setHex(0xF2F0EC);
       this.mats.oakFloor.color.setHex(0xF7F5F0);
       this.mats.flutedOak.color.setHex(0xDFCBB2);
       if (this.mats.boucleCream) this.mats.boucleCream.color.setHex(0xEDEAE4);

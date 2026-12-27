@@ -171,19 +171,26 @@ export class WalkablePenthouseEngine {
     }
     this.envTex = this.envMaps[key];
     this.scene.environment = this.envTex;
-    // Bake genuine 3D room CubeCamera reflection once onto the Spa Mirror (0.00ms runtime cost, 100% real room reflection!)
-    if (this.spaMirrorMesh && this.renderer) {
+  }
+
+  // A cube capture draws six views. Only pay for it when the spa is in use.
+  _refreshSpaMirror() {
+    if (this.spaMirrorMesh && this._mirrorEnvironment !== this.envTex) {
       if (!this._mirrorCubeRT) {
         this._mirrorCubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
         this._mirrorCubeCam = new THREE.CubeCamera(0.15, 28, this._mirrorCubeRT);
       }
       this.spaMirrorMesh.visible = false;
       this._mirrorCubeCam.position.set(4.3, 1.78, 8.82);
-      this._mirrorCubeCam.update(this.renderer, this.scene);
+      try {
+        this._mirrorCubeCam.update(this.renderer, this.scene);
+      } finally {
+        this.spaMirrorMesh.visible = true;
+      }
+      this._mirrorEnvironment = this.envTex;
       this.spaMirrorMesh.material.envMap = this._mirrorCubeRT.texture;
       this.spaMirrorMesh.material.envMapIntensity = 1.15;
       this.spaMirrorMesh.material.needsUpdate = true;
-      this.spaMirrorMesh.visible = true;
     }
   }
 
@@ -1165,10 +1172,11 @@ export class WalkablePenthouseEngine {
         p.fromBufferAttribute(pos,i);
         q.copy(p).clamp(min,core);
         n.subVectors(p,q).normalize();
+        p.copy(q).addScaledVector(n,r);
         const x=p.x/half.x,y=p.y/half.y,z=p.z/half.z;
         const crown=(1-x*x)*(1-z*z)*Math.abs(n.y)+(1-y*y)*((1-x*x)*Math.abs(n.z)+(1-z*z)*Math.abs(n.x));
-        const fold=loose ? .007*Math.sin(x*18+y*4)*Math.pow(Math.abs(y),4):0;
-        p.copy(q).addScaledVector(n,r+crown*(loose ? .066:.021)+fold);
+        const fold=loose ? .004*Math.sin(x*18+y*4)*Math.pow(Math.abs(y),4):0;
+        p.addScaledVector(n,crown*(loose ? .049:.021)+fold);
         pos.setXYZ(i,p.x,p.y+h/2,p.z);
         normal.setXYZ(i,n.x,n.y,n.z);
       }
@@ -1229,8 +1237,10 @@ export class WalkablePenthouseEngine {
       getActionText:() => this.seated ? 'Stand up' : 'Sit and face the fireplace',
       onInteract:() => this.toggleSeat()
     });
-    this._addShadowDecal(-2.1, 1.35, 3.6, 1.45);
-    this._addShadowDecal(-0.98, 0.32, 1.45, 2.35);
+    // The rug is 32 mm thick and starts 2 mm above the floor.
+    const rugSurface = rug.position.y + .032 + .002;
+    this._addShadowDecal(-2.1, 1.35, 3.95, 1.78, rugSurface);
+    this._addShadowDecal(-0.98, 0.32, 1.78, 2.84, rugSurface);
     this.colliders.push(
       { minX: -3.75, maxX: -0.45, minZ: 0.8, maxZ: 1.95 },
       { minX: -1.55, maxX: -0.42, minZ: -0.7, maxZ: 1.35 }
@@ -1260,7 +1270,10 @@ export class WalkablePenthouseEngine {
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.07, 0.06, 20), new THREE.MeshStandardMaterial({ color: 0x6B5847, roughness: 0.55 }));
     bowl.position.set(-2.12, 0.455, -0.18);
     this.scene.add(tableTop, tableBase, vase, book1, book2, bowl);
-    this._addShadowDecal(-2.55, -0.05, 1.65, 1.22);
+    this._addShadowDecal(-2.55, -0.05, 1.92, 1.48, rugSurface);
+    this._addShadowDecal(-2.86, -.14, .37, .32, .427);
+    this._addShadowDecal(-2.45, .08, .55, .44, .427);
+    this._addShadowDecal(-2.12, -.18, .34, .32, .427);
     this.colliders.push({ minX: -3.28, maxX: -1.82, minZ: -0.55, maxZ: 0.45 });
 
     // 3. 3-TIER SPARKLING FLUTED-CRYSTAL & BRUSHED-BRASS CHANDELIER (matches reception.jpg!)
@@ -3371,6 +3384,7 @@ export class WalkablePenthouseEngine {
       this._lastShadowTime = elapsed;
     }
 
+    if (this.getCurrentRoomKey() === 'spa') this._refreshSpaMirror();
     if (this.vfbPass) this.vfbPass.uniforms.uTime.value = elapsed;
     this.composer.render();
   }

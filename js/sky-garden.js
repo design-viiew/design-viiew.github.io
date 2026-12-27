@@ -87,14 +87,26 @@ export function buildGarden(room) {
     branch([vec(0,.74,0),vec(.24*Math.cos(a),.38,.24*Math.sin(a)),vec(.58*Math.cos(a),.29,.58*Math.sin(a))],.079,.012);
   }
   const dummy=new T.Object3D();
-  const blade=new T.SphereGeometry(1,6,4);
-  const canopy=new T.InstancedMesh(blade,new T.MeshStandardMaterial({roughness:.79}),6900);
+  // A curved midrib and folded edges catch the roof light from either side.
+  const blade=new T.PlaneGeometry(2,2,4,4);
+  const vertices=blade.attributes.position, tint=[];
+  for(let i=0;i<vertices.count;i++){
+    const u=vertices.getX(i), v=vertices.getY(i);
+    const breadth=.015+Math.pow(1-v*v,.78)*(1-.19*v);
+    vertices.setXYZ(i,u*breadth,.55-.96*v*v-.76*Math.abs(u)*breadth,v);
+    const light=(1+.33*v)*(u===0?1.18:u<0?.74:.91);
+    tint.push(light,light,.84*light);
+  }
+  blade.computeVertexNormals();
+  blade.setAttribute('color',new T.Float32BufferAttribute(tint,3));
+  const foliage=new T.MeshStandardMaterial({roughness:.66,vertexColors:true,side:T.DoubleSide});
+  const canopy=new T.InstancedMesh(blade,foliage,6900);
   let count=0;
   const leaf=(p,s)=>{
     dummy.position.copy(p);dummy.rotation.set(rand()*2.8-1.4,rand()*6.28,rand()*2.8-1.4);
-    dummy.scale.set(.029*s,.004*s,.075*s);dummy.updateMatrix();
+    dummy.scale.set(.026*s,.012*s,.078*s);dummy.updateMatrix();
     canopy.setMatrixAt(count,dummy.matrix);
-    canopy.setColorAt(count++,new T.Color().setHSL(.19+rand()*.095,.42+rand()*.32,.052+rand()*.12+Math.max(0,p.y-2)*.032));
+    canopy.setColorAt(count++,new T.Color().setHSL(.207+rand()*.085,.37+rand()*.34,.037+rand()*.095+Math.max(0,p.y-2)*.061));
   };
   for(let i=0;i<13;i++){
     const a=i*2.4, b=trunk.getPointAt(.36+.046*i);

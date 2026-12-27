@@ -140,9 +140,14 @@ export class WalkablePenthouseEngine {
     this._lastPromptSig = '';
     this._lastRadarSig = '';
 
+    this._texPromises = [];
     this._initThree();
     this._loadCoronaMaterials();
     this._buildExteriorCoronaPanorama();
+    this.texturesReady = Promise.race([
+      Promise.all(this._texPromises),
+      new Promise((resolve) => setTimeout(resolve, 6500))
+    ]);
     this._buildArchitectureShell();
     this._buildReceptionFurniture();
     this._buildInteractiveChefKitchen();
@@ -403,8 +408,19 @@ export class WalkablePenthouseEngine {
     const maxAniso = Math.min(16, this.renderer.capabilities.getMaxAnisotropy());
     this.maxAniso = maxAniso;
 
+    const trackTex = (url, onLoad) => {
+      let done;
+      this._texPromises.push(new Promise((res) => { done = res; }));
+      return loader.load(
+        url,
+        (tex) => { try { onLoad?.(tex); } finally { done(); } },
+        undefined,
+        () => done()
+      );
+    };
+
     // 1. Corona Vein-Cut Roman Travertine PBR (unified .webp — eliminates duplicate 651KB .jpg downloads!)
-    this.travTex = loader.load('assets/corona-travertine.webp', (tex) => {
+    this.travTex = trackTex('assets/corona-travertine.webp', (tex) => {
       const pbrW = deriveCoronaPBRMaps(tex.image, { strength: 2.0, roughMin: 0.18, roughMax: 0.66, repeat: [2, 1.5], anisotropy: maxAniso });
       const pbrF = deriveCoronaPBRMaps(tex.image, { strength: 1.75, roughMin: 0.20, roughMax: 0.62, repeat: [5, 5], anisotropy: maxAniso });
       if (this.mats?.travertine) {
@@ -431,7 +447,7 @@ export class WalkablePenthouseEngine {
     this.travFloorTex.repeat.set(5, 5);
 
     // 2. Corona Wide-Plank European White Oak PBR (.webp)
-    this.oakFloorTex = loader.load('assets/corona-oak-plank.webp', (tex) => {
+    this.oakFloorTex = trackTex('assets/corona-oak-plank.webp', (tex) => {
       const pbr = deriveCoronaPBRMaps(tex.image, { strength: 2.1, roughMin: 0.28, roughMax: 0.72, repeat: [5.5, 5.5], anisotropy: maxAniso });
       const grain = pbr.roughnessMap.clone();
       grain.repeat.copy(this.oakMillworkTex.repeat);
@@ -733,7 +749,14 @@ export class WalkablePenthouseEngine {
     this.scene.add(dome);
 
     const loader = new THREE.TextureLoader();
-    const horizonPano = loader.load('assets/dubai-hills-dusk-pano.webp');
+    let panoDone;
+    if (this._texPromises) this._texPromises.push(new Promise((res) => { panoDone = res; }));
+    const horizonPano = loader.load(
+      'assets/dubai-hills-dusk-pano.webp',
+      () => panoDone?.(),
+      undefined,
+      () => panoDone?.()
+    );
     horizonPano.colorSpace = THREE.SRGBColorSpace;
     horizonPano.wrapS = THREE.MirroredRepeatWrapping;
     horizonPano.repeat.set(2, 1);

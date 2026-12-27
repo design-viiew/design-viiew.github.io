@@ -244,7 +244,7 @@ export const VOLUMETRIC_CLOUD_SLAB_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uSunDir, uCameraPos;
   varying vec3 vWorldPos;
   float field(vec3 q) {
-    return texture(uField, q).r;
+    return textureLod(uField, q, 0.0).r;
   }
   float cloud(vec3 p) {
     // Crisp multi-octave billowing volumetric cumulus sea with a dynamic sightline canyon parting straight onto Burj Al Waha!

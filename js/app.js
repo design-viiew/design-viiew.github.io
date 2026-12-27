@@ -1143,7 +1143,10 @@ import {
   window.addEventListener('hashchange', restoreDeepLink);
   const initial = state.mode === 'exterior' ? tower3D : interior3D;
   updatePreloader(0.35);
-  prepareScene(initial).catch(error => console.warn('Shader warmup skipped', error)).finally(() => {
+  Promise.all([
+    prepareScene(initial).catch(error => console.warn('Shader warmup skipped', error)),
+    initial?.texturesReady
+  ]).finally(() => {
     updatePreloader(0.85);
     requestAnimationFrame((now) => {
       lastTime = now;

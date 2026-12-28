@@ -414,29 +414,62 @@ export class ParametricTowerEngine {
 
     const loader = new THREE.TextureLoader();
     const maxA = this.maxAniso;
-    this.travertineTex = loader.load('assets/corona-travertine.webp', (tex) => {
-      const pbr = deriveCoronaPBRMaps(tex.image, { strength: 2.3, roughMin: 0.42, roughMax: 0.80, repeat: [4, 1.8], anisotropy: maxA });
-      if (this.slabMatBase && !this.slabMatBase.transparent) {
-        this.slabMatBase.normalMap = pbr.normalMap;
-        this.slabMatBase.roughnessMap = pbr.roughnessMap;
-        this.slabMatBase.roughness = 1.0;
-        this.slabMatBase.needsUpdate = true;
-      }
-    });
-    this.travertineTex.wrapS = THREE.MirroredRepeatWrapping;
-    this.travertineTex.wrapT = THREE.MirroredRepeatWrapping;
-    this.travertineTex.repeat.set(4, 1.8);
-    this.travertineTex.anisotropy = maxA;
-    this.travertineTex.colorSpace = THREE.SRGBColorSpace;
+    // Tiny 1x1 warm neutral placeholder so the tower boots immediately without waiting on 533 KB of PBR stone/oak!
+    const makeNeutralTex = (r, g, b) => {
+      const data = new Uint8Array([r, g, b, 255]);
+      const t = new THREE.DataTexture(data, 1, 1);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.needsUpdate = true;
+      return t;
+    };
+    this.travertineTex = makeNeutralTex(220, 208, 190);
+    this.oakTex = makeNeutralTex(178, 138, 98);
+    setTimeout(() => {
+      loader.load('assets/corona-travertine.webp', (tex) => {
+        tex.wrapS = THREE.MirroredRepeatWrapping;
+        tex.wrapT = THREE.MirroredRepeatWrapping;
+        tex.repeat.set(4, 1.8);
+        tex.anisotropy = maxA;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const pbr = deriveCoronaPBRMaps(tex.image, { strength: 2.3, roughMin: 0.42, roughMax: 0.80, repeat: [4, 1.8], anisotropy: maxA });
+        const oldTrav = this.travertineTex;
+        if (this.scene) {
+          this.scene.traverse((obj) => {
+            if (obj.material && obj.material.map === oldTrav && !obj.material.transparent) {
+              obj.material.map = tex;
+              obj.material.needsUpdate = true;
+            }
+          });
+        }
+        if (this.slabMatBase && !this.slabMatBase.transparent) {
+          this.slabMatBase.map = tex;
+          this.slabMatBase.normalMap = pbr.normalMap;
+          this.slabMatBase.roughnessMap = pbr.roughnessMap;
+          this.slabMatBase.roughness = 1.0;
+          this.slabMatBase.needsUpdate = true;
+        }
+        this.travertineTex = tex;
+      });
+      loader.load('assets/corona-oak-plank.webp', (tex) => {
+        tex.wrapS = THREE.MirroredRepeatWrapping;
+        tex.wrapT = THREE.MirroredRepeatWrapping;
+        tex.repeat.set(2, 2);
+        tex.anisotropy = maxA;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const oldOak = this.oakTex;
+        if (this.scene) {
+          this.scene.traverse((obj) => {
+            if (obj.material && obj.material.map === oldOak) {
+              obj.material.map = tex;
+              obj.material.needsUpdate = true;
+            }
+          });
+        }
+        this.oakTex = tex;
+      });
+    }, 650);
     this.oliveClusterTex = createOliveFoliageClusterTexture();
     this.oliveClusterTex.anisotropy = maxA;
-
-    this.oakTex = loader.load('assets/corona-oak-plank.webp');
-    this.oakTex.wrapS = THREE.MirroredRepeatWrapping;
-    this.oakTex.wrapT = THREE.MirroredRepeatWrapping;
-    this.oakTex.repeat.set(2, 2);
-    this.oakTex.anisotropy = maxA;
-    this.oakTex.colorSpace = THREE.SRGBColorSpace;
 
     this.stoneNormalTex = createStoneMicroNormalMap();
     this.stoneNormalTex.anisotropy = maxA;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Design View — Burj Al Waha · Walkable 3D Architectural Tours</title>
-<link rel="icon" href="assets/icon-192.png">
+<link rel="icon" type="image/webp" href="assets/icon-192.webp">
 <meta name="description" content="Explore Burj Al Waha in Dubai Hills in photoreal interactive 3D. Price a custom, browser-based walkable tour for your apartment, villa or tower with Design View.">
 <meta property="og:title" content="Burj Al Waha • Design View 3D Architectural Tour">
 <meta property="og:description" content="Fly from the folded copper crown down to the fountain roundabout, switch day to twilight, and walk freely through five interactive 3D spaces.">
@@ -33,24 +33,75 @@
     }
   }
 </script>
-<link rel="modulepreload" href="js/vendor/three/build/three.module.js">
-<link rel="modulepreload" href="js/building.js">
-<link rel="modulepreload" href="js/tower3d.js">
-<link rel="modulepreload" href="js/shaders.js">
-<link rel="modulepreload" href="js/pbr-textures.js">
+<link rel="preload" as="image" href="assets/tower-masterpiece.webp" fetchpriority="high">
 <script defer src="js/store.js"></script>
 <script defer src="js/premium.js"></script>
 <script defer src="js/webmcp.js"></script>
 <script type="module">
-  if (!new URLSearchParams(location.search).has('stills')) {
+  // HassanLasheen-style instant startup: ZERO Three.js / WebGL until the user wants the live 3D tower!
+  let booted = false;
+  const startLiveTower = () => {
+    if (booted) return;
+    booted = true;
+    const btn = document.getElementById('launch-3d');
+    if (btn) {
+      btn.setAttribute('aria-busy', 'true');
+      const sp = btn.querySelector('span');
+      if (sp) sp.textContent = 'Opening 3D…';
+    }
+    const status = document.getElementById('intro-status-text');
+    if (status) status.textContent = 'Preparing volumetric clouds & 40 floors…';
+    document.documentElement.classList.add('loading-tower');
     import('./js/building.js').catch(() => {
       document.documentElement.classList.remove('loading-tower');
       document.querySelector('.tower-poster')?.classList.add('gone');
+      if (btn) btn.removeAttribute('aria-busy');
     });
+  };
+  const prewarm = () => {
+    if (booted || navigator.connection?.saveData) return;
+    import('./js/building.js').catch(() => {});
+  };
+  const trigger = document.getElementById('launch-3d');
+  if (trigger) {
+    trigger.addEventListener('click', (e) => { e.preventDefault(); startLiveTower(); });
+    trigger.addEventListener('pointerenter', prewarm, { once: true, passive: true });
+    trigger.addEventListener('touchstart', prewarm, { once: true, passive: true });
+    trigger.addEventListener('focus', prewarm, { once: true });
+  }
+  const sp = new URLSearchParams(location.search);
+  if (!sp.has('stills') && (sp.has('live') || location.hash === '#building')) {
+    startLiveTower();
+  }
+  // True lazy image hydrator: below-the-fold images download 0 bytes until scrolled near!
+  const lazyImgs = [...document.querySelectorAll('img[data-src]')];
+  const hydrate = (img) => {
+    if (!img.dataset.src) return;
+    img.src = img.dataset.src;
+    img.removeAttribute('data-src');
+  };
+  const hydrateLazy = () => {
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) { hydrate(e.target); io.unobserve(e.target); }
+        }
+      }, { rootMargin: '220px 0px' });
+      lazyImgs.forEach((img) => io.observe(img));
+    } else {
+      lazyImgs.forEach(hydrate);
+    }
+  };
+  if (window.scrollY > 40 || location.hash) hydrateLazy();
+  else {
+    const startLazy = () => {
+      if (window.scrollY > 40) { window.removeEventListener('scroll', startLazy); hydrateLazy(); }
+    };
+    window.addEventListener('scroll', startLazy, { passive: true });
+    document.querySelectorAll('a[href^="#"]').forEach((a) => a.addEventListener('click', hydrateLazy, { once: true }));
   }
 </script>
-<style>.loading-tower #home{height:100svh;background:linear-gradient(180deg,#0b142c 0%,#1c2a4d 28%,#4e4260 56%,#9f6d65 80%,#d99968 100%)}</style>
-<script>if(!new URLSearchParams(location.search).has("stills")) document.documentElement.classList.add("loading-tower")</script>
+<style>#home{min-height:100svh;background:radial-gradient(ellipse at 70% 34%,#2a2f46 0%,#14151e 58%,#0d0b0a 100%)}</style>
 </head>
 <body>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -62,36 +113,37 @@
 
 <a class="skip-preview" href="#rooms">Skip to room previews</a>
 <main>
-  <!-- 1. LIVE PHOTOREAL 3D BURJ AL WAHA & LIVING DUBAI HILLS HERO (INSTANT VOLUMETRIC SKY-DIVE INTRO) -->
+  <!-- 1. INSTANT POSTER-FIRST HERO (Zero WebGL on startup -> Launches Full 3D Cloud Dive on click!) -->
   <div id="home">
-    <div class="tower-poster" aria-label="Descending through volumetric clouds into Burj Al Waha">
+    <div class="tower-poster instant-hero" aria-label="Burj Al Waha architectural tower showcase">
+      <div class="instant-hero-bg" aria-hidden="true"></div>
       <canvas id="intro-sky-canvas" aria-hidden="true"></canvas>
-      <div class="intro-sky-vignette" aria-hidden="true"></div>
-      <div class="intro-sky-inner">
-        <div class="intro-brand-badge">
-          <svg aria-hidden="true"><use href="#mark"/></svg>
-          <span>Design View · Burj Al Waha · Dubai Hills</span>
-        </div>
-        <p class="intro-sky-title" role="status">Dive into <em>the unbuilt.</em></p>
-        <div class="intro-telemetry">
-          <span class="intro-live-dot" aria-hidden="true"></span>
-          <span id="intro-status-text">Descending through volumetric clouds</span>
-          <span class="intro-sep" aria-hidden="true">·</span>
-          <span id="intro-alt-val">+420M</span>
-        </div>
-        <div class="intro-progress-track" aria-hidden="true">
-          <div id="intro-progress-fill" class="intro-progress-fill"></div>
-        </div>
-        <div class="intro-sky-controls">
-          <div class="intro-q-group" role="group" aria-label="Visual quality mode">
-            <button type="button" data-intro-quality="smooth" aria-pressed="true">Smooth</button>
-            <button type="button" data-intro-quality="ultra" aria-pressed="false">High Quality</button>
+      <div class="instant-hero-layout">
+        <div class="instant-hero-copy">
+          <div class="intro-brand-badge">
+            <svg aria-hidden="true"><use href="#mark"/></svg>
+            <span>Design View · Burj Al Waha · Dubai Hills</span>
           </div>
-          <a class="still-link" href="#rooms">Skip to rooms ↓</a>
+          <h1 class="instant-hero-title">Walk through<br><em>the unbuilt.</em></h1>
+          <p class="instant-hero-sub" id="intro-status-text">Instant photoreal showcase. Launch the live 40-floor 3D tower with volumetric clouds or step straight inside the furnished residence.</p>
+          <div class="instant-hero-actions">
+            <button type="button" id="launch-3d" class="pill light"><svg><use href="#cube"/></svg><span>Explore 3D Tower</span></button>
+            <a class="pill glass" href="tour.html#/room=reception"><span>Walk inside</span><svg class="up"><use href="#arrow"/></svg></a>
+          </div>
+          <div class="instant-hero-meta">
+            <span>40 Floors</span><i aria-hidden="true">·</i><span>6 Walkable Rooms</span><i aria-hidden="true">·</i><a href="#rooms">View stills ↓</a>
+          </div>
+          <div class="intro-progress-track" aria-hidden="true">
+            <div id="intro-progress-fill" class="intro-progress-fill"></div>
+          </div>
         </div>
+        <figure class="instant-hero-frame">
+          <img src="assets/tower-masterpiece.webp" width="864" height="1152" fetchpriority="high" decoding="async" alt="Burj Al Waha 40-storey sculpted copper and travertine tower overlooking Dubai Hills">
+          <figcaption><span>BURJ AL WAHA · DUBAI HILLS</span><b>FL 01 — 40</b></figcaption>
+        </figure>
       </div>
     </div>
-    <script src="js/intro-sky.js"></script>
+    <script defer src="js/intro-sky.js"></script>
     <section id="building" hidden>
       <div id="webgl"></div>
 
@@ -136,7 +188,7 @@
 
   <!-- 2. WALKABLE INTERIORS DECK -->
   <section class="hero" id="rooms" tabindex="-1">
-    <div class="backdrop"><img id="scene" src="assets/reception.webp" loading="lazy" decoding="async" alt="Burj Al Waha living room overlooking Dubai Hills"></div>
+    <div class="backdrop"><img id="scene" data-src="assets/reception.webp" decoding="async" alt="Burj Al Waha living room overlooking Dubai Hills"></div>
     <header>
       <a class="logo" href="index.html#home"><svg><use href="#mark"/></svg>Design View</a>
       <nav id="nav">
@@ -211,9 +263,9 @@
       <p>Drag the divider to compare the tower’s silhouette in a blue study with the bronze and glass finishes in the full-colour render.</p>
     </div>
     <div class="dv-ba-stage" id="ba-stage" style="--pos:50%">
-      <img src="assets/tower-masterpiece.webp" alt="Burj Al Waha sculpted final architectural elevation" loading="lazy">
+      <img data-src="assets/tower-masterpiece.webp" alt="Burj Al Waha sculpted final architectural elevation" decoding="async">
       <div class="dv-ba-before">
-        <img class="dv-cad-view" src="assets/tower-masterpiece.webp" alt="Blue-toned study of the tower render" loading="lazy">
+        <img class="dv-cad-view" data-src="assets/tower-masterpiece.webp" alt="Blue-toned study of the tower render" decoding="async">
       </div>
       <div class="dv-ba-divider"><div class="dv-ba-handle">◂▸</div></div>
       <span class="dv-ba-label left">Blue study</span>
@@ -235,7 +287,7 @@
     </div>
     <div class="dv-gallery" id="gallery-grid">
       <a class="dv-space-card dv-r" data-cat="exterior" href="tour.html#/room=exterior">
-        <img src="assets/burj-al-waha-720x960.webp" loading="lazy" alt="Burj Al Waha 40-storey tower in Dubai Hills">
+        <img data-src="assets/burj-al-waha-720x960.webp" decoding="async" alt="Burj Al Waha 40-storey tower in Dubai Hills">
         <div>
           <small>Tower &amp; Estate · 40 Floors</small>
           <h3>Burj Al Waha</h3>
@@ -244,7 +296,7 @@
         </div>
       </a>
       <a class="dv-space-card dv-r" data-cat="living" href="tour.html#/room=reception">
-        <img src="assets/reception.webp" loading="lazy" alt="Penthouse living reception overlooking Dubai Hills golf course">
+        <img data-src="assets/reception.webp" decoding="async" alt="Penthouse living reception overlooking Dubai Hills golf course">
         <div>
           <small>Living Suite</small>
           <h3>Living Room</h3>
@@ -253,7 +305,7 @@
         </div>
       </a>
       <a class="dv-space-card dv-r" data-cat="culinary" href="tour.html#/room=kitchen">
-        <img src="assets/kitchen.webp" loading="lazy" alt="Bespoke oak chef kitchen">
+        <img data-src="assets/kitchen.webp" decoding="async" alt="Bespoke oak chef kitchen">
         <div>
           <small>Interactive Appliances</small>
           <h3>Oak Kitchen</h3>
@@ -262,7 +314,7 @@
         </div>
       </a>
       <a class="dv-space-card dv-r" data-cat="exterior" href="tour.html#/room=terrace">
-        <img src="assets/terrace.webp" loading="lazy" alt="Elevated sky terrace overlooking Dubai Hills at dusk">
+        <img data-src="assets/terrace.webp" decoding="async" alt="Elevated sky terrace overlooking Dubai Hills at dusk">
         <div>
           <small>Outdoor Loggia</small>
           <h3>Sky Terrace</h3>
@@ -271,7 +323,7 @@
         </div>
       </a>
       <a class="dv-space-card dv-r" data-cat="culinary" href="tour.html#/room=spa">
-        <img src="assets/spa.webp" loading="lazy" alt="Monolithic travertine spa bathroom">
+        <img data-src="assets/spa.webp" decoding="async" alt="Monolithic travertine spa bathroom">
         <div>
           <small>Wellness Suite</small>
           <h3>Private Spa</h3>
@@ -280,7 +332,7 @@
         </div>
       </a>
       <a class="dv-space-card dv-r" data-cat="living" href="tour.html#/room=cinema">
-        <img src="assets/cinema.webp" loading="lazy" alt="Private home cinema suite">
+        <img data-src="assets/cinema.webp" decoding="async" alt="Private home cinema suite">
         <div>
           <small>Private Screening</small>
           <h3>Home Cinema</h3>
@@ -304,7 +356,7 @@
       <div class="dv-ps-grid">
         <div class="dv-ps-input dv-r">
           <div class="dv-ps-thumb">
-            <img src="assets/tower-masterpiece.webp" loading="lazy" alt="Architectural concept render of a sculpted residential tower at dusk">
+            <img data-src="assets/tower-masterpiece.webp" decoding="async" alt="Architectural concept render of a sculpted residential tower at dusk">
             <span class="dv-ps-caption">Concept render · Example project brief</span>
           </div>
           <div class="dv-ps-meta">
@@ -351,7 +403,7 @@ SHOT 4 (14.9–22.5s) · CONCRETE TO HOME: Expanding depth-aware finishing wave 
         <a class="pill dark" href="tour.html#/room=kitchen"><span>Explore the kitchen</span><svg class="up"><use href="#arrow"/></svg></a>
       </div>
       <figure class="dv-process-fig">
-        <img loading="lazy" src="assets/burj-al-waha-720x960.webp" width="720" height="960" alt="Burj Al Waha in Dubai Hills at golden hour turning to dusk">
+        <img data-src="assets/burj-al-waha-720x960.webp" decoding="async" width="720" height="960" alt="Burj Al Waha in Dubai Hills at golden hour turning to dusk">
         <figcaption>Burj Al Waha · Dubai Hills · Golden Dusk</figcaption>
       </figure>
     </div>

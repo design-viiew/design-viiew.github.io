@@ -30,34 +30,68 @@ const rooms = [
   ['cinema', 'Home Cinema']
 ];
 let current = Math.max(0, rooms.findIndex(([id]) => id === url.searchParams.get('view')));
+let roomsHydrated = false;
 const thumbs = rooms.map(([id, name], i) => {
   const b = document.createElement('button');
   b.title = name;
   b.setAttribute('aria-label', name);
-  b.innerHTML = '<img loading="lazy" decoding="async" alt="' + name + '" src="assets/' + id + '.webp">';
+  b.innerHTML = '<img decoding="async" alt="' + name + '" data-src="assets/' + id + '.webp">';
   b.onclick = () => showRoom(i);
   $('#thumbs').append(b);
   return b;
 });
 
-function showRoom(index) {
+function hydrateRooms() {
+  if (roomsHydrated) return;
+  roomsHydrated = true;
+  thumbs.forEach((b) => {
+    const im = b.querySelector('img[data-src]');
+    if (im) { im.src = im.dataset.src; im.removeAttribute('data-src'); }
+  });
+  const scene = $('#scene');
+  if (scene && scene.dataset.src) {
+    scene.src = scene.dataset.src;
+    scene.removeAttribute('data-src');
+  }
+}
+
+function showRoom(index, forceHydrate = true) {
   current = (index + rooms.length) % rooms.length;
   const [id, name] = rooms[current];
   const scene = $('#scene');
-  if (!scene.src.endsWith('/' + id + '.webp')) {
-    scene.src = 'assets/' + id + '.webp';
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      scene.animate([{ opacity: 0.55, transform: 'scale(1.04)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 650, easing: 'ease-out' });
+  if (forceHydrate) {
+    hydrateRooms();
+    if (scene && !scene.src.endsWith('/' + id + '.webp')) {
+      scene.src = 'assets/' + id + '.webp';
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        scene.animate([{ opacity: 0.55, transform: 'scale(1.04)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 650, easing: 'ease-out' });
+      }
     }
+  } else if (scene) {
+    scene.dataset.src = 'assets/' + id + '.webp';
   }
-  scene.alt = name;
+  if (scene) scene.alt = name;
   $('#room').textContent = name;
   $('#enter').href = 'tour.html#/room=' + id;
   $('#counter').textContent = '0' + (current + 1);
   $('.track i').style.width = (current + 1) * 20 + '%';
   thumbs.forEach((b, i) => b.setAttribute('aria-pressed', i === current));
 }
-showRoom(current);
+showRoom(current, false);
+// Keep startup truly featherlight (0 KB of room images until the visitor actually scrolls down!).
+const onFirstScroll = () => {
+  if (window.scrollY > 40) {
+    window.removeEventListener('scroll', onFirstScroll);
+    hydrateRooms();
+  }
+};
+if (window.scrollY > 40 || location.hash === '#rooms') {
+  hydrateRooms();
+} else {
+  window.addEventListener('scroll', onFirstScroll, { passive: true });
+  document.querySelector('a[href="#rooms"]')?.addEventListener('click', hydrateRooms, { once: true });
+  $('#rooms')?.addEventListener('pointerenter', hydrateRooms, { once: true, passive: true });
+}
 $('#next').onclick = () => showRoom(current + 1);
 $('#prev').onclick = () => showRoom(current - 1);
 

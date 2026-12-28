@@ -167,8 +167,53 @@ export class WalkablePenthouseEngine {
     this._buildFloorWalkCursor();
     this._allInteractMeshes = [];
     this.interactables.forEach((it) => this._allInteractMeshes.push(...it.meshes));
+    this._batchFixtures();
     this._captureInteriorCubeReflections();
     this._bindEvents();
+  }
+
+  // Keep the original indexed geometry, normals, UVs and shared materials.
+  // Only stationary siblings can be combined. Pivots still move as whole units.
+  _batchFixtures() {
+    const reserved = new Set([...Object.values(this), ...this._allInteractMeshes,
+      ...this.floorMeshes]);
+    const groups = new Map();
+    this.scene.traverse(m => {
+      if (!m.isMesh || !m.visible || m.children.length || m.isInstancedMesh || m.isSkinnedMesh ||
+          reserved.has(m) || m.renderOrder || m.material.transparent ||
+          Array.isArray(m.material) || m.material.isShaderMaterial ||
+          !m.geometry.index || Object.keys(m.geometry.attributes).sort().join() !== 'normal,position,uv') return;
+      const key = [m.parent.id,m.material.id,m.castShadow,m.receiveShadow].join('/');
+      if (!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push(m);
+    });
+    for (const list of groups.values()) {
+      if (list.length < 4) continue;
+      const first = list[0], parent = first.parent;
+      const geo = new THREE.BufferGeometry();
+      const count = list.reduce((n,m) => n+m.geometry.attributes.position.count,0);
+      for (const [key,size] of [['position',3],['normal',3],['uv',2]]) {
+        geo.setAttribute(key,new THREE.BufferAttribute(new Float32Array(count*size),size));
+      }
+      const indices = [];
+      let offset = 0;
+      for (const m of list) {
+        m.updateMatrix();
+        const data = m.geometry.clone().applyMatrix4(m.matrix);
+        for (const [key,attr] of Object.entries(geo.attributes)) {
+          attr.array.set(data.attributes[key].array,offset*attr.itemSize);
+        }
+        for (const i of data.index.array) indices.push(i+offset);
+        offset += data.attributes.position.count;
+        parent.remove(m);
+        data.dispose();
+      }
+      geo.setIndex(indices);
+      const batch = new THREE.Mesh(geo,first.material);
+      batch.castShadow = first.castShadow;
+      batch.receiveShadow = first.receiveShadow;
+      parent.add(batch);
+    }
   }
 
   requestShadowUpdate() {
@@ -3884,19 +3929,28 @@ export class WalkablePenthouseEngine {
 
       this.yaw += (this.targetYaw - this.yaw) * lookDamp;
       this.pitch += (this.targetPitch - this.pitch) * lookDamp;
-      if (this.entryProgress != null) {
-        const e = this.entryProgress;
-        this.pos.set(.98-.82*e, 1.61+.03*e, 3.04-1.51*e);
-        this.targetPos.copy(this.pos);
-        this.targetYaw = this.yaw = .58+.1*e;
-        this.targetPitch = this.pitch = .1-.08*e;
+      if (this.entryDistance != null) {
+        const d = this.entryDistance;
+        const settle = THREE.MathUtils.smoothstep(-d,0,2.6466);
+        // The reception looks out along -Z. Approach from the terrace facing +Z.
+        this.pos.set(-.98+.60*settle,1.64,-3.55-d);
+        this.yaw = Math.PI - 1.19*settle;
+        this.pitch = -.09*settle;
         if (this.entryFrom) {
           const a = this.entryFrom;
-          this.pos.set(.98,1.61,3.04).lerp(a.pos,e);
-          this.targetPos.copy(this.pos);
-          this.targetYaw = this.yaw = .58 + Math.atan2(Math.sin(a.yaw-.58),Math.cos(a.yaw-.58))*e;
-          this.targetPitch = this.pitch = .1 + (a.pitch-.1)*e;
+          this.pos.x += (a.pos.x+.38)*settle;
+          this.pos.y += (a.pos.y-1.64)*settle;
+          this.pos.z += (a.pos.z+3.55-2.6466)*settle;
+          const angle = a.yaw-Math.PI;
+          this.yaw = Math.PI+Math.atan2(Math.sin(angle),Math.cos(angle))*settle;
+          this.pitch = a.pitch*settle;
         }
+        this.targetPos.copy(this.pos);
+        this.targetYaw = this.yaw;
+        this.targetPitch = this.pitch;
+        // Discard the terrace on the exterior side of the shared window plane.
+        this.camera.near = Math.max(.12,d-.18);
+        this.camera.updateProjectionMatrix();
       } else if (this.gardenIntro !== null && this.gardenIntro !== undefined && !this.seated) {
         this.gardenIntro += dt;
         const ease = (a,b) => THREE.MathUtils.smootherstep(this.gardenIntro,a,b);
@@ -4201,7 +4255,7 @@ export class WalkablePenthouseEngine {
     if (this.getCurrentRoomKey() === 'spa') this._refreshSpaMirror();
     if (this.vfbPass) this.vfbPass.uniforms.uTime.value = elapsed;
     this.composer.render();
-    balanceFrames(this);
+    if (this.entryDistance == null) balanceFrames(this);
   }
 }
 

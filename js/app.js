@@ -1238,7 +1238,7 @@ import {
   // Warm the exact first visible view, including its glass and shadow variants.
   if (embedded && interior3D) {
     interior3D.gardenIntro = null;
-    interior3D.entryProgress = 0;
+    interior3D.entryDistance = 8;
   }
   updatePreloader(0.35);
   Promise.all([
@@ -1252,10 +1252,29 @@ import {
       animate(now);
       updatePreloader(1);
       if (embedded) {
-        setTimeout(() => {
-          window.DV.pauseVisit(true);
-          window.frameElement.dispatchEvent(new Event('residence-ready'));
-        }, 200);
+        // Prime the transparent door and furniture from both sides of the glass.
+        const poses = [32, 14, 7, 3, 1.2, .25, -.5, -1.5, -2.64, 12];
+        const warm = () => {
+          if (poses.length) {
+            const depth = poses.shift();
+            interior3D.entryDistance = depth;
+            const target = interior3D.msaaTarget;
+            target.scissorTest = depth > 3;
+            if (target.scissorTest) {
+              const portion = Math.min(1,6/depth);
+              const margin = (1-portion)/2;
+              target.scissor.set(Math.floor(target.width*margin),Math.floor(target.height*margin),
+                Math.ceil(target.width*portion),Math.ceil(target.height*portion));
+            }
+            requestAnimationFrame(warm);
+          } else {
+            interior3D.msaaTarget.scissorTest = false;
+            window.DV.pauseVisit(true);
+            interior3D.entryDistance = null;
+            window.frameElement.dispatchEvent(new Event('residence-ready'));
+          }
+        };
+        requestAnimationFrame(warm);
       }
     });
   });

@@ -53,6 +53,9 @@ function warmResidence() {
   params.set('embedded', '1');
   residence = document.createElement('iframe');
   residence.id = 'residence';
+  // Chromium can defer compositing entirely clipped frames. Prime the surface
+  // below one 8-bit colour step, then hide it before any pane is projected.
+  residence.classList.add('priming');
   residence.title = 'Central Park Tower · Walkable apartment';
   residence.allowFullscreen = true;
   residence.inert = true;
@@ -60,7 +63,8 @@ function warmResidence() {
     residence.addEventListener('residence-ready', resolve, {once:true});
     residence.addEventListener('residence-failed', reject, {once:true});
   });
-  prepared.catch(() => {});
+  const finishPriming = () => residence.classList.remove('priming');
+  prepared.then(finishPriming,finishPriming);
   residence.src = 'tour.html?' + params + '#/fl=40&room=reception';
   document.body.append(residence);
   return prepared;

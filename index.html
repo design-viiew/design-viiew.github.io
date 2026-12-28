@@ -34,11 +34,14 @@
   }
 </script>
 <link rel="preload" as="image" href="assets/tower-masterpiece.webp" fetchpriority="high">
+<link rel="modulepreload" href="js/vendor/three/build/three.module.js">
+<link rel="modulepreload" href="js/building.js">
+<link rel="modulepreload" href="js/tower3d.js">
 <script defer src="js/store.js"></script>
 <script defer src="js/premium.js"></script>
 <script defer src="js/webmcp.js"></script>
 <script type="module">
-  // HassanLasheen-style instant startup: ZERO Three.js / WebGL until the user wants the live 3D tower!
+  // Auto-launch the live 3D Burj Al Waha tower immediately using minified Three.js + deferred room/PBR media!
   let booted = false;
   const startLiveTower = () => {
     if (booted) return;
@@ -58,19 +61,12 @@
       if (btn) btn.removeAttribute('aria-busy');
     });
   };
-  const prewarm = () => {
-    if (booted || navigator.connection?.saveData) return;
-    import('./js/building.js').catch(() => {});
-  };
   const trigger = document.getElementById('launch-3d');
   if (trigger) {
     trigger.addEventListener('click', (e) => { e.preventDefault(); startLiveTower(); });
-    trigger.addEventListener('pointerenter', prewarm, { once: true, passive: true });
-    trigger.addEventListener('touchstart', prewarm, { once: true, passive: true });
-    trigger.addEventListener('focus', prewarm, { once: true });
   }
   const sp = new URLSearchParams(location.search);
-  if (!sp.has('stills') && (sp.has('live') || location.hash === '#building')) {
+  if (!sp.has('stills')) {
     startLiveTower();
   }
   // True lazy image hydrator: below-the-fold images download 0 bytes until scrolled near!
@@ -102,6 +98,7 @@
   }
 </script>
 <style>#home{min-height:100svh;background:radial-gradient(ellipse at 70% 34%,#2a2f46 0%,#14151e 58%,#0d0b0a 100%)}</style>
+<script>if(!new URLSearchParams(location.search).has("stills")) document.documentElement.classList.add("loading-tower")</script>
 </head>
 <body>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -125,7 +122,7 @@
             <span>Design View · Burj Al Waha · Dubai Hills</span>
           </div>
           <h1 class="instant-hero-title">Walk through<br><em>the unbuilt.</em></h1>
-          <p class="instant-hero-sub" id="intro-status-text">Instant photoreal showcase. Launch the live 40-floor 3D tower with volumetric clouds or step straight inside the furnished residence.</p>
+          <p class="instant-hero-sub" id="intro-status-text">Launching live 40-floor 3D tower with volumetric clouds…</p>
           <div class="instant-hero-actions">
             <button type="button" id="launch-3d" class="pill light"><svg><use href="#cube"/></svg><span>Explore 3D Tower</span></button>
             <a class="pill glass" href="tour.html#/room=reception"><span>Walk inside</span><svg class="up"><use href="#arrow"/></svg></a>

@@ -1,0 +1,25 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://design-viiew.github.io/api/catalog.json",
+      "service-desc": [
+        {
+          "href": "https://design-viiew.github.io/docs/openapi.json",
+          "type": "application/vnd.oai.openapi+json"
+        }
+      ],
+      "service-doc": [
+        {
+          "href": "https://design-viiew.github.io/docs/api.md",
+          "type": "text/markdown"
+        }
+      ],
+      "status": [
+        {
+          "href": "https://design-viiew.github.io/api/status.json",
+          "type": "application/json"
+        }
+      ]
+    }
+  ]
+}

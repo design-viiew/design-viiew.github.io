@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>DESIGN VIEW — Burj Al Waha · 360° Dubai Hills 3D &amp; Walkable Tour</title>
+  <link rel="icon" href="assets/icon-192.png" />
+  <meta name="description" content="Walk freely through photoreal 3D architecture before it is built. Full Burj Al Waha Dubai Hills WebGL orbit, plus walkable interior tour with interactive faucets, fridge, double ovens, cabinets, and live material configurator." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" />
+  <meta name="author" content="Design View Studio" />
+  <link rel="canonical" href="https://design-viiew.github.io/tour.html" />
+  <link rel="ai-catalog" href="/.well-known/ai-catalog.json" type="application/ai-catalog+json" />
+  <link rel="api-catalog" href="/.well-known/api-catalog" type="application/linkset+json" />
+  <meta property="og:title" content="Burj Al Waha · Live 360° 3D Architectural Tour — Design View" />
+  <meta property="og:description" content="Orbit Burj Al Waha in Dubai Hills through volumetric clouds and walk freely inside six interactive Corona-PBR spaces." />
+  <meta property="og:image" content="https://design-viiew.github.io/assets/burj-al-waha-720x960.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./js/vendor/three/build/three.module.js",
+        "three/addons/": "./js/vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+  <link rel="modulepreload" href="js/vendor/three/build/three.module.js" />
+  <link rel="modulepreload" href="js/shaders.js" />
+  <link rel="modulepreload" href="js/pbr-textures.js" />
+  <link rel="modulepreload" href="js/interior3d.js" />
+  <link rel="preload" as="image" crossorigin="anonymous" href="assets/corona-travertine.webp" />
+  <link rel="preload" as="image" crossorigin="anonymous" href="assets/corona-oak-plank.webp" />
+  <link rel="preload" as="image" crossorigin="anonymous" href="assets/dubai-hills-dusk-pano.webp" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/tour-plus.css" />
+  <link rel="stylesheet" href="css/atelier.css" />
+  <meta name="theme-color" content="#202840">
+  <link rel="manifest" href="manifest.webmanifest" />
+  <script defer src="js/tour-plus.js"></script>
+  <script defer src="js/pro-suite.js"></script>
+  <script defer src="js/webmcp.js"></script>
+</head>
+<body>
+
+  <!-- Inline crisp vector icon sprite (replaces 348 KB lucide.min.js!) -->
+  <svg class="tour-icons-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="ic-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+    <symbol id="ic-eye-off" viewBox="0 0 24 24"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></symbol>
+    <symbol id="ic-sparkles" viewBox="0 0 24 24"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></symbol>
+    <symbol id="ic-cpu" viewBox="0 0 24 24"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></symbol>
+    <symbol id="ic-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+    <symbol id="ic-building" viewBox="0 0 24 24"><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/></symbol>
+    <symbol id="ic-walk" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+    <symbol id="ic-utensils" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></symbol>
+    <symbol id="ic-bulb" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6M10 22h4"/></symbol>
+    <symbol id="ic-droplets" viewBox="0 0 24 24"><path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z"/><path d="M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"/></symbol>
+    <symbol id="ic-fridge" viewBox="0 0 24 24"><path d="M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6Z"/><path d="M5 10h14M15 7v6"/></symbol>
+    <symbol id="ic-flame" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></symbol>
+    <symbol id="ic-archive" viewBox="0 0 24 24"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></symbol>
+    <symbol id="ic-curtains" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></symbol>
+    <symbol id="ic-door" viewBox="0 0 24 24"><path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3M13 20h9M10 12v.01"/><path d="M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z"/></symbol>
+    <symbol id="ic-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+    <symbol id="ic-layers" viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+    <symbol id="ic-split" viewBox="0 0 24 24"><path d="M8 19H5c-1 0-2-1-2-2V7c0-1 1-2 2-2h3"/><path d="M16 5h3c1 0 2 1 2 2v10c0 1-1 2-2 2h-3"/><line x1="12" x2="12" y1="4" y2="20"/></symbol>
+    <symbol id="ic-ruler" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2"/></symbol>
+    <symbol id="ic-volume" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
+    <symbol id="ic-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/></symbol>
+    <symbol id="ic-max" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/></symbol>
+  </svg>
+
+  <a href="index.html" id="loading-back">← Exit tour</a>
+  <div id="preloader" aria-hidden="true">
+    <div class="mono preloader-kicker">DESIGN VIEW · INTERACTIVE 3D TOUR</div>
+    <div class="serif preloader-title">Entering Burj Al Waha</div>
+    <div class="preloader-line-track">
+      <div id="preloader-fill" class="preloader-line-fill"></div>
+    </div>
+    <div id="preloader-elev" class="mono preloader-elev">+000M / +173M</div>
+  </div>
+
+  <!-- Studio Toast -->
+  <div id="toast">
+    <div class="studio-glass toast-pill">
+      <span class="toast-dot"></span>
+      <span id="toast-text">Ready</span>
+    </div>
+  </div>
+
+  <!-- Restore HUD Button (Clean Recording Mode) -->
+  <div id="walk-readout"><span id="walk-space"></span> <span id="walk-length"></span></div>
+  <button id="restore-hud-btn" type="button" class="hud-btn active" title="Show Studio HUD (H)">Show HUD</button>
+
+  <!-- 100VH TRI-ENGINE SPATIAL VIEWPORT -->
+  <main id="viewport-shell">
+    <!-- Engine 1: True 360° Three.js Parametric Tower & Living Dubai Hills -->
+    <div id="webgl-tower-container"></div>
+
+    <!-- Engine 2: Full First-Person 3D Walkable Multi-Room Corona-PBR Interior -->
+    <div id="interior-3d-container"></div>
+
+    <!-- Engine 3: Render Preview Still & GPU Sobel CAD Split Overlay -->
+    <div id="interior-canvas-wrap">
+      <canvas id="interior-webgl-canvas"></canvas>
+      <canvas id="interior-vfx-canvas"></canvas>
+    </div>
+
+    <div class="film-grain viewport-grain"></div>
+
+    <!-- Top Studio Header -->
+    <header class="top-bar hud-chrome">
+      <a href="index.html" class="brand-mark">
+        <svg class="brand-d" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <rect x="1.5" y="1.5" width="37" height="37" rx="4" stroke="#f1d6ac" stroke-opacity="0.75" stroke-width="1.2"/>
+          <path d="M12 10H20.5C26.5 10 30 14 30 20C30 26 26.5 30 20.5 30H12V10Z" stroke="#f1d6ac" stroke-width="2"/>
+          <path d="M16 15H20C23.2 15 25 17 25 20C25 23 23.2 25 20 25H16V15Z" fill="#f1d6ac" fill-opacity="0.22"/>
+        </svg>
+        <div>
+          <div id="brand-title-el" class="brand-title">Design View</div>
+          <div class="mono brand-sub">← BACK TO STUDIO</div>
+        </div>
+      </a>
+
+      <!-- Center Telemetry -->
+      <div class="desktop-only mono studio-glass telemetry-pill">
+        <span id="telemetry-location">BURJ AL WAHA · DUBAI HILLS · 40 FLOORS</span>
+        <span class="sep">|</span>
+        <span id="telemetry-room" class="accent">3D CITY &amp; TOWER ORBIT • 031°</span>
+        <span class="sep">|</span>
+        <span id="telemetry-fps">60 FPS</span>
+      </div>
+
+      <!-- Right Studio Pro Actions -->
+      <div class="top-actions">
+        <button id="btn-autotour" type="button" class="hud-btn" title="Launch Guided Cinematic Director Auto-Tour">
+          <svg class="ic ic-gold"><use href="#ic-play"/></svg>
+          <span class="desktop-only">Auto-Tour</span>
+        </button>
+        <button id="btn-clean-hud" type="button" class="hud-btn" title="Clean Presentation Mode (H)">
+          <svg class="ic"><use href="#ic-eye-off"/></svg>
+          <span class="desktop-only">Clean</span>
+        </button>
+        <a href="index.html#pricing" class="hud-btn active quote-pill">Get a quote ↗</a>
+      </div>
+    </header>
+
+    <!-- 3D ARCHITECTURE MASSING & CAMERA WAYPOINT BAR (EXTERIOR MODE) -->
+    <div id="arch-mode-bar" class="hud-chrome">
+      <button type="button" class="arch-mode-btn hud-btn active" data-archmode="redesigned" title="Burj Al Waha PBR Tower + Living Dubai Hills Estate">
+        <svg class="ic"><use href="#ic-sparkles"/></svg>
+        <span>3D City &amp; Tower</span>
+      </button>
+      <button type="button" class="arch-mode-btn hud-btn" data-archmode="xray" title="Structural Shear Core & Columns X-Ray">
+        <svg class="ic"><use href="#ic-cpu"/></svg>
+        <span>Structural X-Ray</span>
+      </button>
+      <button type="button" class="arch-mode-btn hud-btn" data-archmode="voronoi" title="3D Voronoi Fracture Facade & Core Reveal">
+        <svg class="ic"><use href="#ic-layers"/></svg>
+        <span>Voronoi Fracture</span>
+      </button>
+
+      <span class="desktop-only bar-divider"></span>
+
+      <button type="button" class="waypoint-btn hud-btn cyan-active" data-wp="cityview" title="Sweeping Dubai Hills Estate, Golf Lake & Burj Khalifa Skyline View">
+        <svg class="ic"><use href="#ic-building"/></svg>
+        <span>Estate &amp; Skyline</span>
+      </button>
+      <button type="button" class="waypoint-btn hud-btn" data-wp="podium">Arrival Fountain</button>
+      <button type="button" class="waypoint-btn hud-btn" data-wp="loggia">Sky Terrace</button>
+      <button type="button" class="waypoint-btn hud-btn" data-wp="crown">Copper Crown</button>
+    </div>
+
+    <!-- BOTTOM-CENTER TRUE 360° WEBGL ORBIT COMPASS DOCK -->
+    <div id="orbit-dock" class="studio-glass hud-chrome">
+      <button id="orbit-prev" type="button" class="hud-btn orbit-step" title="Orbit Counter-Clockwise">◀</button>
+      <div class="orbit-center">
+        <div class="orbit-meta">
+          <span id="orbit-cam-readout" class="mono">3D ORBIT</span>
+          <span id="orbit-deg-readout" class="mono">031° NE</span>
+        </div>
+        <input id="orbit-slider" type="range" min="0" max="360" step="0.5" value="31" aria-label="360 Degree Real-Time 3D Building Orbit" />
+      </div>
+      <button id="orbit-next" type="button" class="hud-btn orbit-step" title="Orbit Clockwise">▶</button>
+      <button id="orbit-auto" type="button" class="hud-btn active orbit-auto-btn" title="Toggle Smooth 360° Auto-Orbit">Auto</button>
+    </div>
+
+    <!-- SLEEK MINIMAL EXTERIOR ACTION BAR (ZERO TEXT WALL BLOCKING THE VIEW!) -->
+    <div id="exterior-editorial" class="hud-chrome">
+      <div class="ext-ed-inner">
+        <div class="ext-ed-actions">
+          <button id="btn-step-inside" type="button" class="hud-btn active">
+            <span>Walk Inside 3D Tour</span>
+            <svg class="ic"><use href="#ic-walk"/></svg>
+          </button>
+          <button id="btn-jump-spa" type="button" class="hud-btn">
+            <svg class="ic ic-gold"><use href="#ic-utensils"/></svg>
+            <span>Chef Kitchen</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- IN-ROOM GPU SOBEL CAD VS RENDER PREVIEW SLIDER BAR -->
+    <div id="room-shell-bar" class="studio-glass hud-chrome">
+      <span class="mono shell-lbl">GPU CAD BLUEPRINT</span>
+      <input id="room-shell-slider" type="range" min="0" max="100" value="50" aria-label="CAD blueprint split comparison" />
+      <span class="mono shell-lbl accent">RENDER PREVIEW</span>
+    </div>
+
+    <!-- FULL WALKABLE 3D CORONA-PBR INTERIOR STUDIO HUD -->
+    <div id="interior-hud" class="hud-chrome">
+      <!-- Center Subtle Reticle for Walk-By Appliance Targeting -->
+      <div id="walk-reticle"></div>
+
+      <!-- Walk-By Proximity / Hover Appliance Interaction Prompt Pill -->
+      <div id="walk-prompt">
+        <span class="mono wp-key">CLICK / [E]</span>
+        <div>
+          <div id="wp-title" class="wp-title">Sub-Zero French-Door Refrigerator</div>
+          <div id="wp-action" class="mono wp-action">Open Fridge Doors &amp; Interior LEDs</div>
+        </div>
+      </div>
+
+      <!-- TOP-LEFT: 3D EXTERIOR + FLOOR BADGE + ROOM TELEPORT TABS -->
+      <div class="interior-rooms-bar">
+        <button id="btn-back-exterior" type="button" class="hud-btn">
+          <svg class="ic ic-gold"><use href="#ic-building"/></svg>
+          <span>3D City &amp; Tower</span>
+        </button>
+        <div id="interior-floor-badge" class="mono studio-glass floor-badge">FL 40 • +173M</div>
+        <button type="button" class="room-tab hud-btn active" data-scene="reception">Reception</button>
+        <button type="button" class="room-tab hud-btn" data-scene="kitchen">Chef Kitchen</button>
+        <button type="button" class="room-tab hud-btn" data-scene="terrace">Sky Terrace</button>
+        <button type="button" class="room-tab hud-btn" data-scene="spa">Spa Bath</button>
+        <button type="button" class="room-tab hud-btn" data-scene="bedroom">Master Suite</button>
+        <button type="button" class="room-tab hud-btn" data-scene="cinema">Cinema</button>
+      </div>
+
+      <!-- ON-SCREEN WALK PAD -->
+      <div id="walk-pad" title="Hold to Walk Around the 3D Residence">
+        <div></div>
+        <button type="button" class="walk-key" data-wdir="fwd">W</button>
+        <div></div>
+        <button type="button" class="walk-key" data-wdir="left">A</button>
+        <button type="button" class="walk-key" data-wdir="back">S</button>
+        <button type="button" class="walk-key" data-wdir="right">D</button>
+      </div>
+
+      <!-- 2D INTERACTIVE MINI-FLOORPLAN RADAR (Desktop Interior) -->
+      <div id="mini-radar" class="studio-glass">
+        <div class="radar-head">
+          <span class="mono radar-lbl">FLOORPLAN</span>
+          <span id="radar-fl-lbl" class="mono radar-fl">FL 40</span>
+        </div>
+        <svg viewBox="0 0 140 94" width="146" height="98" class="radar-svg">
+          <rect class="radar-room" data-rscene="terrace" x="4" y="4" width="94" height="20" rx="1"/>
+          <text x="51" y="17" fill="rgba(255,255,255,0.65)" font-size="6.4" font-family="JetBrains Mono" text-anchor="middle" pointer-events="none">SKY TERRACE</text>
+          <rect class="radar-room active" data-rscene="reception" x="4" y="27" width="46" height="36" rx="1"/>
+          <text x="27" y="48" fill="rgba(255,255,255,0.80)" font-size="5.6" font-family="JetBrains Mono" text-anchor="middle" pointer-events="none">LOUNGE</text>
+          <rect class="radar-room" data-rscene="kitchen" x="52" y="27" width="46" height="36" rx="1"/>
+          <text x="75" y="48" fill="rgba(255,255,255,0.65)" font-size="5.6" font-family="JetBrains Mono" text-anchor="middle" pointer-events="none">KITCHEN</text>
+          <rect class="radar-room" data-rscene="cinema" x="4" y="66" width="46" height="24" rx="1"/>
+          <text x="27" y="81" fill="rgba(255,255,255,0.65)" font-size="5.6" font-family="JetBrains Mono" text-anchor="middle" pointer-events="none">CINEMA</text>
+          <rect class="radar-room" data-rscene="spa" x="52" y="66" width="46" height="24" rx="1"/>
+          <text x="75" y="81" fill="rgba(255,255,255,0.65)" font-size="5.6" font-family="JetBrains Mono" text-anchor="middle" pointer-events="none">SPA</text>
+          <rect class="radar-room" data-rscene="bedroom" x="100" y="66" width="36" height="24" rx="1"/>
+          <text x="118" y="81" fill="rgba(255,255,255,0.72)" font-size="5.5" font-family="JetBrains Mono" text-anchor="middle" pointer-events="none">BED</text>
+          <path id="walk-trace" fill="none" stroke="#ffd2a6" stroke-width="1.35" stroke-linecap="round" pointer-events="none"/>
+          <g id="radar-cam" transform="translate(30, 46)">
+            <path d="M0,0 L-11,-19 A21,21 0 0,1 11,-19 Z" fill="rgba(0,200,255,0.38)"/>
+            <circle cx="0" cy="0" r="3.2" fill="#f1d6ac" stroke="#FFFFFF" stroke-width="1"/>
+          </g>
+        </svg>
+        <button type="button" id="retrace" disabled>Replay walk</button>
+      </div>
+
+      <!-- BOTTOM-LEFT: INTERACTIVE APPLIANCE, WATER, CABINET & LIGHTING BAR -->
+      <div class="appliances">
+        <button id="ctrl-seat" type="button" class="hud-btn">Sit on sofa</button>
+        <button id="ctrl-bed" type="button" class="hud-btn" title="Master Bedroom king bed">Bed</button>
+        <button id="ctrl-sleep" type="button" class="hud-btn" title="Sleep mode (dim lights in bed)">Sleep</button>
+        <button id="ctrl-tv" type="button" class="hud-btn" title="Living room TV">TV</button>
+        <button id="ctrl-fire" type="button" class="hud-btn active" title="Linear Fireplace / Terrace Fire-Bowl / 4K Cinema">
+          <svg class="ic"><use href="#ic-flame"/></svg><span id="ctrl-fire-label">Fireplace</span>
+        </button>
+        <button id="ctrl-lights" type="button" class="hud-btn active" title="Toggle Chandelier & Main Ceiling Fixtures">
+          <svg class="ic"><use href="#ic-bulb"/></svg><span>Lights</span>
+        </button>
+        <button id="ctrl-led" type="button" class="hud-btn active" title="Toggle Recessed Cove & Under-Cabinet Backsplash LEDs">
+          <svg class="ic"><use href="#ic-sparkles"/></svg><span>Cove LED</span>
+        </button>
+        <button id="ctrl-water" type="button" class="hud-btn" title="Turn On/Off Brass Island & Spa Faucets + Shower">
+          <svg class="ic"><use href="#ic-droplets"/></svg><span>Faucets</span>
+        </button>
+        <button id="ctrl-fridge" type="button" class="hud-btn" title="Open/Close Sub-Zero French-Door Fridge & LEDs">
+          <svg class="ic"><use href="#ic-fridge"/></svg><span>Fridge</span>
+        </button>
+        <button id="ctrl-oven" type="button" class="hud-btn" title="Cycle Gaggenau 220°C Wall Oven & Induction Stove">
+          <svg class="ic"><use href="#ic-flame"/></svg><span>Oven &amp; Stove</span>
+        </button>
+        <button id="ctrl-cabinets" type="button" class="hud-btn" title="Open/Close Fluted-Oak Cabinets, Pantry & Drawers">
+          <svg class="ic"><use href="#ic-archive"/></svg><span>Cabinets</span>
+        </button>
+        <button id="ctrl-curtains" type="button" class="hud-btn" title="Motorized Sheer Linen Drapery">
+          <svg class="ic"><use href="#ic-curtains"/></svg><span>Curtains</span>
+        </button>
+        <button id="ctrl-balcony" type="button" class="hud-btn" title="Slide Open Balcony Glass Doors to Walk Outside">
+          <svg class="ic"><use href="#ic-door"/></svg><span>Glass Door</span>
+        </button>
+      </div>
+
+      <!-- BOTTOM-CENTER: SEMICIRCULAR TIME-OF-DAY ARC DIAL -->
+      <div class="desktop-only time-arc-wrap">
+        <div class="studio-glass time-arc-card">
+          <svg id="time-arc-svg" width="166" height="68" viewBox="0 0 212 86">
+            <defs>
+              <linearGradient id="dayArc" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#7DD3FC"/>
+                <stop offset="42%" stop-color="#FEF08A"/>
+                <stop offset="72%" stop-color="#efc89e"/>
+                <stop offset="100%" stop-color="#312E81"/>
+              </linearGradient>
+            </defs>
+            <path d="M 18 74 A 88 88 0 0 1 194 74" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="3" stroke-linecap="round"/>
+            <path d="M 18 74 A 88 88 0 0 1 194 74" fill="none" stroke="url(#dayArc)" stroke-width="3" stroke-linecap="round"/>
+            <text x="14" y="85" fill="rgba(255,255,255,0.52)" font-size="8" font-family="JetBrains Mono" text-anchor="middle" data-t="0.06">07:30</text>
+            <text x="72" y="10" fill="rgba(255,255,255,0.52)" font-size="8" font-family="JetBrains Mono" text-anchor="middle" data-t="0.38">13:00</text>
+            <text x="150" y="14" fill="#efc89e" font-size="8" font-family="JetBrains Mono" text-anchor="middle" data-t="0.72">17:25</text>
+            <text x="198" y="85" fill="rgba(255,255,255,0.52)" font-size="8" font-family="JetBrains Mono" text-anchor="middle" data-t="0.96">21:00</text>
+            <circle id="arc-knob" cx="161" cy="24" r="6.5" fill="#efc89e" stroke="#FFFFFF" stroke-width="2"/>
+            <text id="arc-clock" x="106" y="60" text-anchor="middle" fill="#F5F1EA" font-size="16" font-family="JetBrains Mono" font-weight="500">17:25</text>
+            <text id="arc-phase" x="106" y="75" text-anchor="middle" fill="#efc89e" font-size="8.5" font-family="JetBrains Mono" letter-spacing="1.6">GOLDEN HOUR</text>
+          </svg>
+        </div>
+      </div>
+
+      <!-- BOTTOM-RIGHT: RENDER PREVIEW / CAD WIPE / MATERIALS / AUDIO / FULLSCREEN -->
+      <div class="view-tools">
+        <button id="ctrl-corona8k" type="button" class="hud-btn" title="Compare Live 3D Room with Photoreal Reference Render">
+          <svg class="ic ic-gold"><use href="#ic-camera"/></svg>
+          <span class="desktop-only">Render preview</span>
+        </button>
+        <button id="ctrl-material" type="button" class="hud-btn" title="Live Corona PBR Material Finish (Travertine / Smoked Walnut / Calacatta)">
+          <svg class="ic"><use href="#ic-layers"/></svg>
+          <span id="material-name" class="desktop-only">Travertine</span>
+        </button>
+        <button id="ctrl-shell" type="button" class="hud-btn" title="GPU Sobel CAD Wireframe vs. Render Preview Wipe">
+          <svg class="ic"><use href="#ic-split"/></svg>
+        </button>
+        <button id="ctrl-measure" type="button" class="hud-btn" title="Laser Tape Measure (in Reference View)">
+          <svg class="ic"><use href="#ic-ruler"/></svg>
+        </button>
+        <button id="ctrl-audio" type="button" class="hud-btn" title="Spatial 3D Stereo Audio">
+          <svg class="ic"><use href="#ic-volume"/></svg>
+        </button>
+        <button id="ctrl-share" type="button" class="hud-btn" title="Copy Deep-Link State URL">
+          <svg class="ic"><use href="#ic-share"/></svg>
+        </button>
+        <button id="ctrl-fullscreen" type="button" class="hud-btn" title="Fullscreen Viewport">
+          <svg class="ic"><use href="#ic-max"/></svg>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+  <script src="js/tour-navigation.js"></script>
+</body>
+</html>

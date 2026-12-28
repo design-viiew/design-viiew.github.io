@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Burj Al Waha · 3D Tour Directory — Design View</title>
+<link rel="canonical" href="https://design-viiew.github.io/projects.html">
+<link rel="ai-catalog" href="/.well-known/ai-catalog.json" type="application/ai-catalog+json">
+<link rel="api-catalog" href="/.well-known/api-catalog" type="application/linkset+json">
+<meta property="og:title" content="Explore Burj Al Waha · Design View">
+<meta property="og:image" content="https://design-viiew.github.io/assets/reception.webp">
+<meta name="description" content="Explore Design View's walkable 3D architectural tours: Burj Al Waha tower, living room, kitchen, spa, terrace, master suite and home cinema.">
+<meta name="theme-color" content="#202840">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icon-192.png">
+<link rel="stylesheet" href="css/store.css"><link rel="stylesheet" href="css/premium.css">
+<style>
+.pj-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px var(--edge);min-height:74px;border-bottom:1px solid var(--border)}
+.pj-head nav{display:flex!important;gap:14px;align-items:center;flex-shrink:0}
+.pj-top{padding:clamp(44px,7vw,112px) var(--edge) 24px;max-width:1650px;margin:auto}
+.pj-top h1{font-size:clamp(38px,8vw,124px);margin:16px 0 14px;line-height:1.02}
+.pj-wrap{max-width:1650px;margin:auto;padding:0 var(--edge) 90px}
+footer{padding:36px var(--edge);display:flex;gap:16px 26px;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--border)}
+@media(max-width:760px){
+  .pj-head{padding:10px 16px;min-height:64px}
+  .pj-head nav{gap:10px;font-size:13.5px}
+  .pj-top,.pj-wrap{padding-inline:18px}
+  .pj-top h1{font-size:clamp(34px,10.5vw,56px)}
+  footer{padding:30px 18px}
+}
+</style>
+<link rel="stylesheet" href="css/atelier.css">
+</head>
+<body>
+<div class="pj-head">
+  <a class="logo" href="index.html"><svg viewBox="0 0 58 40"><path d="M2 3h13a17 17 0 1 1 0 34H2zM12 10v20M21 2l17 35L55 2M40 2l-6 13" fill="none" stroke="currentColor" stroke-width="3.2"/></svg>Design View</a>
+  <nav>
+    <a class="pill dv-studio-cta" href="https://designview-prompt-kit.pages.dev/request-license">Prompt Studio</a>
+    <a href="index.html#pricing">Pricing</a>
+    <button id="theme-toggle" type="button" class="dv-icon-btn" aria-label="Toggle color theme">☀</button>
+  </nav>
+</div>
+<section class="pj-top">
+  <div class="eyebrow line">Design View / Project index</div>
+  <h1>Burj Al Waha <em>in 3D.</em></h1>
+  <p>Orbit the tower or enter one of six spaces in the show apartment.</p>
+  <a class="still-link" href="index.html?stills=1#rooms">Browse still renders →</a>
+</section>
+<div class="pj-wrap">
+  <div class="dv-chips" role="group" aria-label="Filter projects">
+    <button type="button" aria-pressed="true" data-f="all">All</button>
+    <button type="button" aria-pressed="false" data-f="exterior">Exterior</button>
+    <button type="button" aria-pressed="false" data-f="interior">Interiors</button>
+  </div>
+  <p id="result-count" role="status">7 views</p>
+  <div class="dv-gallery" id="cards"></div>
+</div>
+<footer>
+  <a class="logo" href="index.html">Design View</a>
+  <a href="https://designview-prompt-kit.pages.dev/request-license">Prompt Studio ↗</a>
+  <a href="https://designview-prompt-kit.pages.dev/login">I already have a code</a>
+  <a href="https://www.instagram.com/design.viiew/" target="_blank" rel="noopener">Instagram ↗</a>
+  <a href="index.html#pricing">Start a project ↗</a>
+</footer>
+<script>
+const data = [
+  ['exterior', 'Burj Al Waha', 'blue-hour', 'exterior', 'Tower & Dubai Hills · 40 Floors', 'Fly from the folded copper crown to the dancing fountain, golf lake and skyline.'],
+  ['exterior', 'Sky Terrace', 'terrace', 'terrace', 'Outdoor Loggia', 'Slide open the glass doors and enjoy panoramic twilight views over Dubai Hills.'],
+  ['interior', 'Living Room', 'reception', 'reception', 'Living Suite', 'Open-plan living with live material finishes, fireplace and dynamic daylight.'],
+  ['interior', 'Oak Kitchen', 'kitchen', 'kitchen', 'Interactive Culinary', 'Open the French-door fridge, ovens, fluted-oak cabinets and brass faucet.'],
+  ['interior', 'Private Spa', 'spa', 'spa', 'Wellness Suite', 'Honed Roman travertine, running water and spatial acoustics.'],
+  ['interior', 'Master Suite', 'bedroom', 'bedroom', 'Corner residence', 'See the view from the king bed and switch to evening lighting.'],
+  ['interior', 'Home Cinema', 'cinema', 'cinema', 'Private Screening', 'Automated lighting dimming and panoramic night skyline.']
+];
+const box = document.getElementById('cards');
+for (const [type, name, img, room, tag, desc] of data) {
+  const c = document.createElement('a');
+  c.className = 'dv-space-card';
+  c.dataset.type = type;
+  c.href = 'tour.html#/room=' + room;
+  c.innerHTML = '<img loading="lazy" alt="' + name + '" src="assets/' + img + '.webp"><div><small>' + tag + '</small><h3>' + name + '</h3><p>' + desc + '</p><span class="dv-go">Launch 3D Tour ↗</span></div>';
+  box.append(c);
+}
+document.querySelectorAll('.dv-chips button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.dv-chips button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  box.querySelectorAll('.dv-space-card').forEach(c => { c.hidden = b.dataset.f !== 'all' && c.dataset.type !== b.dataset.f; });
+  document.getElementById('result-count').textContent = box.querySelectorAll('a:not([hidden])').length + ' views';
+});
+</script>
+<script defer src="js/premium.js"></script>
+</body>
+</html>

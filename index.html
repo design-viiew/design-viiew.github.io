@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Design View — Burj Al Waha · Walkable 3D Architectural Tours</title>
+<link rel="icon" type="image/webp" href="assets/icon-192.webp">
+<meta name="description" content="Explore Burj Al Waha in Dubai Hills in photoreal interactive 3D. Price a custom, browser-based walkable tour for your apartment, villa or tower with Design View.">
+<meta property="og:title" content="Burj Al Waha • Design View 3D Architectural Tour">
+<meta property="og:description" content="Fly from the folded copper crown down to the fountain roundabout, switch day to twilight, and walk freely through six interactive 3D spaces.">
+<meta property="og:image" content="https://design-viiew.github.io/assets/burj-al-waha-720x960.jpg">
+<meta name="theme-color" content="#202840">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"></noscript>
+<link rel="stylesheet" href="css/store.css">
+<link rel="stylesheet" href="css/building.css">
+<link rel="stylesheet" href="css/premium.css">
+<link rel="stylesheet" href="css/atelier.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="canonical" href="https://design-viiew.github.io/">
+<link rel="ai-catalog" href="/.well-known/ai-catalog.json" type="application/ai-catalog+json">
+<link rel="api-catalog" href="/.well-known/api-catalog" type="application/linkset+json">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"ProfessionalService","name":"Design View","url":"https://design-viiew.github.io/","description":"Walkable browser-based 3D architectural tours for apartments, villas and towers.","sameAs":["https://www.instagram.com/design.viiew/","https://www.tiktok.com/@design.viiew"]}</script>
+<script type="importmap">
+  {
+    "imports": {
+      "three": "./js/vendor/three/build/three.module.js",
+      "three/addons/": "./js/vendor/three/examples/jsm/"
+    }
+  }
+</script>
+<script>
+if (!new URLSearchParams(location.search).has('stills')) {
+  document.documentElement.classList.add('loading-tower');
+  for (const name of ['waha.bin','venice_sunset_1k.hdr']) {
+    const asset = document.createElement('link');
+    asset.rel = 'preload';
+    asset.as = 'fetch';
+    asset.crossOrigin = 'anonymous';
+    asset.href = 'assets/' + name;
+    document.head.append(asset);
+  }
+  for (const file of ['vendor/three/examples/jsm/loaders/RGBELoader','building','vendor/three/build/three.module','tower3d','world-plus','planting','shaders','scene-pass','pbr-textures','surface-maps',
+      ...['Pass','RenderPass','EffectComposer','UnrealBloomPass','ShaderPass'].map(name => 'vendor/three/examples/jsm/postprocessing/' + name)]) {
+    const link = document.createElement('link');
+    link.rel = 'modulepreload';
+    link.href = 'js/' + file + '.js';
+    document.head.append(link);
+  }
+  for (const stone of ['travertine','oak-plank']) {
+    const map = document.createElement('link');
+    map.rel = 'preload';
+    map.as = 'image';
+    map.crossOrigin = 'anonymous';
+    map.href = 'assets/corona-' + stone + '.webp';
+    document.head.append(map);
+  }
+}
+</script>
+<link rel="preload" as="script" href="js/intro-sky.js">
+<script defer src="js/store.js"></script>
+<script defer src="js/premium.js"></script>
+<script defer src="js/webmcp.js"></script>
+<script type="module">
+  if (document.documentElement.classList.contains('loading-tower')) {
+    import('./js/building.js').catch(error => {
+      console.warn('Tower unavailable', error);
+      window.dispatchEvent(new Event('dv:intro-dismiss'));
+      document.documentElement.classList.remove('loading-tower');
+    });
+  }
+</script>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 58 40"><path d="M2 3h13a17 17 0 1 1 0 34H2zM12 10v20M21 2l17 35L55 2M40 2l-6 13" fill="none" stroke="currentColor" stroke-width="3.2"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+  <symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M12 15V2m-5 5 5-5 5 5M5 10H3v11h18V10h-2"/></symbol>
+</svg>
+
+<a class="skip-preview" href="#rooms">Skip to room previews</a>
+<main>
+  <div id="home">
+    <div class="tower-poster" role="status" aria-label="Opening the live tower">
+      <canvas id="intro-sky-canvas" aria-hidden="true"></canvas>
+      <div class="arrival">
+        <svg aria-hidden="true"><use href="#mark"/></svg>
+        <span>Design View</span>
+        <div class="arrival-track"><div id="intro-progress-fill"></div></div>
+        <small id="intro-status-text">Dubai Hills · Blue hour</small>
+      </div>
+      <a href="#rooms">Skip to interiors ↓</a>
+    </div>
+    <script src="js/intro-sky.js"></script>
+    <section id="building" hidden>
+      <div id="webgl"></div>
+
+      <div class="dv-tower-hero">
+        <div class="dv-hero-kicker"><i></i><span>Dubai Hills &nbsp; / &nbsp; United Arab Emirates</span></div>
+        <h1 class="dv-tower-title">Burj Al <em>Waha</em></h1>
+        <p class="tower-note">Forty floors. Six rooms. Walk from the lounge to the sky terrace.</p>
+        <div class="dv-tower-actions">
+          <a class="pill light" id="walk-now" href="tour.html#/room=reception"><svg><use href="#cube"/></svg><span>Enter residence</span></a>
+          <a class="still-link" href="#rooms">View interiors ↓</a>
+        </div>
+      </div>
+
+      <div class="building-foot">
+        <div class="dv-hero-hud">
+          <div class="dv-hud-row">
+            <div class="dv-pill-group" role="group" aria-label="Time of day and weather">
+              <button type="button" data-tod="0.22" data-weather="clear" aria-pressed="false">Day</button>
+              <button type="button" data-tod="0.72" data-weather="clear" aria-pressed="true">Dusk</button>
+              <button type="button" data-tod="0.95" data-weather="clear" aria-pressed="false">Night</button>
+              <button type="button" data-tod="0.86" data-weather="rain" aria-pressed="false">Storm</button>
+            </div>
+            <button id="hero-quality-toggle" type="button" class="dv-quality-pill" aria-pressed="true" title="Switch between Ultra and Smooth rendering">Ultra</button>
+            <button id="resetCamera" type="button" class="dv-replay-btn" aria-label="Replay cloud intro" title="Replay cloud intro">⟲</button>
+          </div>
+          <div class="dv-pill-group" data-role="cam" role="group" aria-label="Camera angle">
+            <button type="button" data-cam="hero" aria-pressed="true">Orbit</button>
+            <button type="button" data-cam="podium" aria-pressed="false">Arrival</button>
+            <button type="button" data-cam="street" aria-pressed="false" title="Orbit at eye level · Drag vertically to look up">Street</button>
+            <button type="button" data-cam="crown" aria-pressed="false">Crown</button>
+            <button type="button" data-cam="cityview" aria-pressed="false">Skyline</button>
+          </div>
+        </div>
+
+        <div class="floor-controls">
+          <span class="scroll-floor-hint">Scroll to change floor</span>
+          <button class="pill light" id="visit" title="Use ↑ and ↓ to choose a floor, then press Enter" aria-keyshortcuts="ArrowUp ArrowDown Home End"><span>Enter floor</span> <b id="level">40</b> ↗</button>
+        </div>
+
+        <a class="interiors-jump" href="#gallery">View all spaces ↘</a>
+      </div>
+    </section>
+  </div>
+
+  <!-- 2. WALKABLE INTERIORS DECK -->
+  <section class="hero" id="rooms" tabindex="-1">
+    <div class="backdrop"><img id="scene" data-src="assets/reception.webp" decoding="async" alt="Burj Al Waha living room overlooking Dubai Hills"></div>
+    <header>
+      <a class="logo" href="index.html#home"><svg><use href="#mark"/></svg>Design View</a>
+      <nav id="nav">
+        <a href="#pricing" class="mobile-only-nav">Pricing</a>
+        <a href="#rooms">Interiors</a>
+        <a href="#gallery">Spaces</a>
+        <a href="projects.html">Projects</a>
+        <a href="#prompt-studio" class="mobile-only-nav">Prompt Studio</a>
+        <a href="#process">Process</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="tools">
+        <a class="pill dv-studio-cta" href="https://designview-prompt-kit.pages.dev/request-license"><span>Prompt Studio</span></a>
+        <button id="theme-toggle" type="button" class="dv-icon-btn" aria-label="Toggle color theme" title="Switch dark / light">☀</button>
+        <a class="pill glass" href="#pricing"><span>Start a project</span><svg class="up"><use href="#arrow"/></svg></a>
+        <button id="menu" aria-label="Menu" aria-controls="nav" aria-expanded="false">☰</button>
+      </div>
+    </header>
+    <div class="intro">
+      <div class="eyebrow line">The penthouse</div>
+      <h2 class="rooms-headline"><span>Inside</span><br><em>Burj Al Waha.</em></h2>
+      <p>Choose a room to preview the finishes or step inside to explore at your own pace.</p>
+      <div class="actions">
+        <a class="pill light" id="enter" href="tour.html#/room=reception"><svg><use href="#cube"/></svg><span>Enter 3D tour</span></a>
+        <a class="price-link" href="#pricing"><span>View pricing</span><svg><use href="#arrow"/></svg></a>
+        <a class="price-link" href="https://designview-prompt-kit.pages.dev/request-license"><span>Prompt Studio</span><svg class="up"><use href="#arrow"/></svg></a>
+      </div>
+    </div>
+    <div class="deck">
+      <div class="controls">
+        <button class="circle" id="prev" aria-label="Previous space"><svg style="transform:rotate(180deg)"><use href="#arrow"/></svg></button>
+        <button class="circle" id="next" aria-label="Next space"><svg><use href="#arrow"/></svg></button>
+        <span id="counter">01</span><div class="track"><i></i></div>06
+      </div>
+      <div class="strip">
+        <div class="caption"><span class="eyebrow">Burj Al Waha Penthouse</span><strong id="room" aria-live="polite">Living Room</strong></div>
+        <div id="thumbs"></div>
+        <button class="circle" id="share" title="Share" aria-label="Share this view"><svg><use href="#send"/></svg></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. WHY DESIGN VIEW — ARCHITECTURAL IMPACT -->
+  <section class="wrap surface-study" id="materials" aria-labelledby="finish-title">
+    <p class="finish-caption">Burj Al Waha &nbsp; / &nbsp; Material studies</p>
+    <h2 id="finish-title">Travertine <i>×</i> Oak</h2>
+    <div class="finish-pair">
+      <figure><img crossorigin="anonymous" src="assets/corona-travertine.webp" alt="Close view of the pores and mineral veins in travertine" loading="lazy"><figcaption>01 &nbsp; Honed travertine</figcaption></figure>
+      <figure><img crossorigin="anonymous" src="assets/corona-oak-plank.webp" alt="Close view of oak grain" loading="lazy"><figcaption>02 &nbsp; Oak planks</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="dv-band" id="why">
+    <div class="wrap">
+      <div class="eyebrow line">Why Design View</div>
+      <h2>One tower, six spaces.</h2>
+      <p>Choose a floor to open the same furnished show apartment at a different height. Walk between rooms, compare finishes and see how the view changes.</p>
+      <div class="dv-stats">
+        <div class="dv-stat"><b data-count="40">40</b><span>interactive tower floors with live lighting</span></div>
+        <div class="dv-stat"><b data-count="6">6</b><span>connected walkable spaces with live appliances</span></div>
+        <div class="dv-stat"><b data-count="0">0</b><span>apps or downloads needed to explore</span></div>
+        <div class="dv-stat"><b data-count="360" data-suf="°">360°</b><span>real-time orbit &amp; living Dubai Hills skyline</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. INTERACTIVE BEFORE / AFTER ARCHITECTURAL SHOWCASE -->
+  <section class="wrap" id="showcase">
+    <div class="dv-ba-head">
+      <div>
+        <div class="eyebrow line">Architectural study</div>
+        <h2>See what colour reveals.</h2>
+      </div>
+      <p>Drag the divider to compare the tower’s silhouette in a blue study with the bronze and glass finishes in the full-colour render.</p>
+    </div>
+    <div class="dv-ba-stage" id="ba-stage" style="--pos:50%">
+      <img data-src="assets/tower-masterpiece.webp" alt="Burj Al Waha sculpted final architectural elevation" decoding="async">
+      <div class="dv-ba-before">
+        <img class="dv-cad-view" data-src="assets/tower-masterpiece.webp" alt="Blue-toned study of the tower render" decoding="async">
+      </div>
+      <div class="dv-ba-divider"><div class="dv-ba-handle">◂▸</div></div>
+      <span class="dv-ba-label left">Blue study</span>
+      <span class="dv-ba-label right">Full colour</span>
+      <input class="dv-ba-range" id="ba-range" type="range" min="4" max="96" value="50" aria-label="Before and after architectural comparison">
+    </div>
+  </section>
+
+  <!-- 5. CURATED INTERACTIVE SPACES GALLERY (FILTERABLE) -->
+  <section class="wrap" id="gallery">
+    <div class="eyebrow line">The collection</div>
+    <h2>The tower and its rooms.</h2>
+    <p>Choose a view to start your tour there.</p>
+    <div class="dv-chips" id="gallery-chips" role="group" aria-label="Filter spaces">
+      <button type="button" aria-pressed="true" data-cat="all">All</button>
+      <button type="button" aria-pressed="false" data-cat="exterior">Exterior</button>
+      <button type="button" aria-pressed="false" data-cat="living">Living spaces</button>
+      <button type="button" aria-pressed="false" data-cat="culinary">Kitchen &amp; Spa</button>
+    </div>
+    <div class="dv-gallery" id="gallery-grid">
+      <a class="dv-space-card" data-cat="exterior" href="tour.html#/room=exterior">
+        <img data-src="assets/blue-hour.webp" decoding="async" alt="Burj Al Waha 40-storey tower in Dubai Hills">
+        <div>
+          <small>Tower &amp; Estate · 40 Floors</small>
+          <h3>Burj Al Waha</h3>
+          <p>360° orbit, live daylight &amp; twilight skies, traffic, lake &amp; Dubai skyline.</p>
+          <span class="dv-go">Open 3D Exterior ↗</span>
+        </div>
+      </a>
+      <a class="dv-space-card" data-cat="living" href="tour.html#/room=reception">
+        <img data-src="assets/reception.webp" decoding="async" alt="Penthouse living reception overlooking Dubai Hills golf course">
+        <div>
+          <small>Living Suite</small>
+          <h3>Living Room</h3>
+          <p>Live stone &amp; timber configurator, motorized drapery and cove lighting.</p>
+          <span class="dv-go">Walk Inside ↗</span>
+        </div>
+      </a>
+      <a class="dv-space-card" data-cat="culinary" href="tour.html#/room=kitchen">
+        <img data-src="assets/kitchen.webp" decoding="async" alt="Bespoke oak chef kitchen">
+        <div>
+          <small>Interactive Appliances</small>
+          <h3>Oak Kitchen</h3>
+          <p>Open the Sub-Zero fridge, ovens, fluted-oak cabinets and brass taps.</p>
+          <span class="dv-go">Try Kitchen ↗</span>
+        </div>
+      </a>
+      <a class="dv-space-card" data-cat="exterior" href="tour.html#/room=terrace">
+        <img data-src="assets/terrace.webp" decoding="async" alt="Elevated sky terrace overlooking Dubai Hills at dusk">
+        <div>
+          <small>Outdoor Loggia</small>
+          <h3>Sky Terrace</h3>
+          <p>Slide open the glass doors and step outside for panoramic dusk views.</p>
+          <span class="dv-go">Step Outside ↗</span>
+        </div>
+      </a>
+      <a class="dv-space-card" data-cat="culinary" href="tour.html#/room=spa">
+        <img data-src="assets/spa.webp" decoding="async" alt="Monolithic travertine spa bathroom">
+        <div>
+          <small>Wellness Suite</small>
+          <h3>Private Spa</h3>
+          <p>Honed Roman travertine, running dual faucets, rain shower and spatial audio.</p>
+          <span class="dv-go">Explore Spa ↗</span>
+        </div>
+      </a>
+      <a class="dv-space-card" data-cat="living" href="tour.html#/room=bedroom">
+        <img data-src="assets/bedroom.webp" decoding="async" alt="Oak and linen bedroom with corner windows above Dubai Hills">
+        <div>
+          <small>Corner residence</small>
+          <h3>Master Suite</h3>
+          <p>See the view from the bed and switch to evening lighting.</p>
+          <span class="dv-go">Enter suite ↗</span>
+        </div>
+      </a>
+      <a class="dv-space-card" data-cat="living" href="tour.html#/room=cinema">
+        <img data-src="assets/cinema.webp" decoding="async" alt="Private home cinema suite">
+        <div>
+          <small>Private Screening</small>
+          <h3>Home Cinema</h3>
+          <p>Auto-dimming lighting, live screen playback and twilight skyline view.</p>
+          <span class="dv-go">Enter Cinema ↗</span>
+        </div>
+      </a>
+    </div>
+  </section>
+
+  <!-- 5.5 PROMPT STUDIO SHOWCASE -->
+  <section class="dv-band" id="prompt-studio">
+    <div class="wrap">
+      <div class="dv-ps-head">
+        <div>
+          <div class="eyebrow line">Prompt Studio</div>
+          <h2>One building brief. Every video prompt ready.</h2>
+        </div>
+        <p>Describe your architecture once to generate a complete code/3D prompt, shot-by-shot video generator clips, and publish-ready post copy. The studio prepares structured prompt files; final video rendering or generation is a separate step.</p>
+      </div>
+      <div class="dv-ps-grid">
+        <div class="dv-ps-input dv-r">
+          <div class="dv-ps-thumb">
+            <img data-src="assets/tower-masterpiece.webp" decoding="async" alt="Architectural concept render of a sculpted residential tower at dusk">
+            <span class="dv-ps-caption">Concept render · Example project brief</span>
+          </div>
+          <div class="dv-ps-meta">
+            <div class="dv-ps-kicker">Project brief input</div>
+            <dl>
+              <div><dt>Project</dt><dd>Burj Al Waha · 40 floors</dd></div>
+              <div><dt>Materials</dt><dd>Honed travertine, brushed bronze, clear glazing</dd></div>
+              <div><dt>Units</dt><dd>Sky Loft · Family Home · Pool Penthouse</dd></div>
+              <div><dt>Interior swap</dt><dd>Bare concrete → Travertine → Deep Emerald</dd></div>
+            </dl>
+          </div>
+        </div>
+        <div class="dv-ps-output dv-r">
+          <div class="dv-ps-tabs" role="tablist" aria-label="Prompt Studio output preview">
+            <button type="button" role="tab" aria-selected="true" data-ps-tab="full">Full prompt</button>
+            <button type="button" role="tab" aria-selected="false" data-ps-tab="clips">Clip prompts</button>
+            <button type="button" role="tab" aria-selected="false" data-ps-tab="post">Post text</button>
+          </div>
+          <pre class="dv-ps-code" id="ps-preview-code">PART 0 · PROJECT BRIEF (FILLED)
+[PROJECT_NAME]: Burj Al Waha   [PROJECT_STATUS]: concept
+[ARCH_STYLE]: Honed travertine slabs, brushed bronze fins, planted terraces
+[STYLE_A_MATERIALS]: Travertine, pale marble, fluted oak
+[STYLE_B_MATERIALS]: Dark emerald marble, walnut, bronze highlights
+
+SHOT 1 (0.0–3.3s) · THE HOOK: Wide dusk orbit; units slide out in a wave under the pointer.
+SHOT 4 (14.9–22.5s) · CONCRETE TO HOME: Expanding depth-aware finishing wave from bare slab to furnished suite, then live material swap.</pre>
+          <p class="dv-ps-disclaimer">Generates structured prompt files and captions only. Video rendering or generation is run separately in your preferred tool.</p>
+          <div class="dv-ps-actions">
+            <a class="pill light" href="https://designview-prompt-kit.pages.dev/request-license"><span>Request a license</span><svg class="up"><use href="#arrow"/></svg></a>
+            <a class="dv-ps-code-link" href="https://designview-prompt-kit.pages.dev/login">I already have a code — Sign in ↗</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. STUDIO PROCESS -->
+  <section class="wrap" id="process">
+    <div class="feature">
+      <div>
+        <div class="eyebrow line">How it works</div>
+        <h2>One link to every room.</h2>
+        <p>Walk from the living room to the kitchen, open a cabinet, switch finishes, then step outside to inspect the view. Try it live in our interactive residence.</p>
+        <a class="pill dark" href="tour.html#/room=kitchen"><span>Explore the kitchen</span><svg class="up"><use href="#arrow"/></svg></a>
+      </div>
+      <figure class="dv-process-fig">
+        <img data-src="assets/burj-al-waha-720x960.webp" decoding="async" width="720" height="960" alt="Burj Al Waha in Dubai Hills at golden hour turning to dusk">
+        <figcaption>Burj Al Waha · Dubai Hills · Golden Dusk</figcaption>
+      </figure>
+    </div>
+    <div class="grid steps">
+      <article><b>01</b><h3>Send your plans</h3><p>Share the floor area, plans and finish references. We review your files and confirm the scope, fee and timing before production.</p></article>
+      <article><b>02</b><h3>Review the space</h3><p>Walk through a live preview with our studio to approve furniture placement, PBR materials and lighting before sign-off.</p></article>
+      <article><b>03</b><h3>Invite buyers in</h3><p>Share the tour link in listings, direct messages or investor presentations — instant access on any screen.</p></article>
+    </div>
+  </section>
+
+  <!-- 7. COMPARISON MATRIX -->
+  <section class="wrap" id="compare">
+    <div class="eyebrow line">The difference</div>
+    <h2>More than renders and video.</h2>
+    <div class="dv-compare">
+      <table>
+        <thead>
+          <tr>
+            <th></th>
+            <th>Design View 3D Tour</th>
+            <th>Still Renders</th>
+            <th>Video Walkthrough</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><th>Buyer moves freely</th><td>✓</td><td>—</td><td>—</td></tr>
+          <tr><th>Instant browser link</th><td>✓</td><td>✓</td><td>✓</td></tr>
+          <tr><th>Interactive appliances &amp; finishes</th><td>✓</td><td>—</td><td>—</td></tr>
+          <tr><th>Live day / dusk / night lighting</th><td>✓</td><td>—</td><td>—</td></tr>
+          <tr><th>True spatial sense of scale</th><td>✓</td><td>Limited</td><td>Fixed path</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 8. INTERACTIVE QUOTE CONFIGURATOR & PRICING -->
+  <section id="pricing">
+    <div class="wrap">
+      <div class="eyebrow line">3D Tour Pricing in USD</div>
+      <h2>Build your tour.</h2>
+      <p>Your property type and extras set the starting price and timeline. Area and room count go into your brief for review and won’t change this estimate.</p>
+      <p class="dv-pricing-sep">This calculator prices custom 3D architectural tours only. Looking for Prompt Studio licensing? <a href="https://designview-prompt-kit.pages.dev/request-license">Request a Prompt Studio license ↗</a></p>
+      <div id="plans" class="grid" role="group" aria-label="Project type"></div>
+      <a class="tower-link" href="tour.html#/room=exterior">Explore the city &amp; tower demo ↗</a>
+      <div class="estimate">
+        <div>
+          <h3>Scope &amp; optional extras</h3>
+          <form class="dv-scope-box" toolname="configure_tour_scope" tooldescription="Configure approximate floor area and connected space count for a Design View custom 3D tour brief" onsubmit="return false">
+            <div class="dv-scope-field">
+              <span><span>Approx. floor area</span><b id="scope-area-val">180 m²</b></span>
+              <input id="scope-area" name="area_m2" type="range" min="60" max="1500" step="20" value="180" aria-label="Approximate floor area in square meters" toolparamdescription="Approximate floor area in square meters between 60 and 1500">
+            </div>
+            <div class="dv-scope-field">
+              <span><span>Key connected spaces</span><b id="scope-rooms-val">5</b></span>
+              <input id="scope-rooms" name="spaces" type="range" min="1" max="14" step="1" value="5" aria-label="Number of key spaces" toolparamdescription="Number of key connected spaces to model between 1 and 14">
+            </div>
+          </form>
+          <div id="extras"></div>
+        </div>
+        <aside>
+          <div class="eyebrow">Starting estimate</div>
+          <output id="total"></output>
+          <div id="duration"></div>
+          <div class="dv-quote-actions">
+            <button id="request" class="pill light"><span>Review my request</span><svg class="up"><use href="#arrow"/></svg></button>
+            <button id="export-pdf" type="button" class="dv-pdf-btn">Print / Save PDF</button>
+          </div>
+          <small>Final quote and schedule follow plan review. No payment today.</small>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- 9. FAQ -->
+  <section class="wrap feature" id="faq">
+    <div>
+      <div class="eyebrow line">FAQ</div>
+      <h2>Before you start.</h2>
+    </div>
+    <div id="answers"></div>
+  </section>
+
+  <!-- 10. MONUMENTAL CLOSING CTA -->
+  <section class="dv-band dv-cta" id="start">
+    <div class="eyebrow line" style="justify-content:center">Start today</div>
+    <h2>Let your buyers walk into your project.</h2>
+    <p>Send your plans and we will confirm scope, fee and timing before anything begins.</p>
+    <a class="pill light" href="#pricing"><span>Build my tour</span><svg class="up"><use href="#arrow"/></svg></a>
+  </section>
+</main>
+
+<footer>
+  <a class="logo" href="#home"><svg><use href="#mark"/></svg>Design View</a>
+  <a href="projects.html">Projects</a>
+  <a href="tour.html#/room=exterior">3D Tour</a>
+  <a href="https://designview-prompt-kit.pages.dev/request-license">Prompt Studio</a>
+  <a href="https://designview-prompt-kit.pages.dev/login">Client Login</a>
+  <a href="https://www.instagram.com/design.viiew/" target="_blank" rel="noopener">Instagram ↗</a>
+  <a href="https://www.tiktok.com/@design.viiew" target="_blank" rel="noopener">TikTok ↗</a>
+  <a href="#home">Back to top ↑</a>
+</footer>
+
+<dialog id="brief" aria-labelledby="brief-title">
+  <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+  <h3 id="brief-title">Your project request</h3>
+  <p>Edit the request below. Copying adds any contact details you enter. Open our Instagram profile, tap Message and paste your request. Nothing is sent automatically.</p>
+  <label class="visit-date">Preferred consultation date (optional) <input id="visit-date" type="date"></label>
+  <textarea aria-label="Project request" rows="6"></textarea>
+  <div class="dv-dialog-actions">
+    <button class="pill dark" id="copy" aria-live="polite">Copy request</button>
+    <a class="pill dv-ig-btn" target="_blank" rel="noopener" href="https://www.instagram.com/design.viiew/">Open Instagram ↗</a>
+  </div>
+</dialog>
+<div id="notice" role="status"></div>
+</body>
+</html>

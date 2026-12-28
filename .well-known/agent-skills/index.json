@@ -1,0 +1,19 @@
+{
+    "$schema":  "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+    "skills":  [
+                   {
+                       "name":  "tour-navigation",
+                       "type":  "skill-md",
+                       "description":  "Deep-link into Design View\u0027s Burj Al Waha 3D tower and six walkable apartment rooms (including Master Suite bed/sleep), or control lighting, weather, and interactive room features via URLs and WebMCP.",
+                       "url":  "https://design-viiew.github.io/.well-known/agent-skills/tour-navigation/SKILL.md",
+                       "digest":  "sha256:1cad1bef151664b28b6c57db977539ffee02a4ccbfefadfc55e3ceb88db6080f"
+                   },
+                   {
+                       "name":  "project-quote",
+                       "type":  "skill-md",
+                       "description":  "Calculate starting USD prices and turnaround timelines for Design View custom 3D architectural tours and generate pre-filled quote links or project briefs.",
+                       "url":  "https://design-viiew.github.io/.well-known/agent-skills/project-quote/SKILL.md",
+                       "digest":  "sha256:af53049c925755ac549c72a6f3a01d9cda36571fd7c5bf04c169c973858f66ff"
+                   }
+               ]
+}

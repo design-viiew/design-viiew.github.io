@@ -27,6 +27,7 @@ class TurntableEngine {
     this.pointerMove = this.pointerMove.bind(this);
     this.pointerUp = this.pointerUp.bind(this);
     this.building.hidden = false;
+    this.building.classList.add('dv-hero-revealed');
     document.documentElement.classList.remove('loading-tower');
     this.canvas.addEventListener('pointerdown', this.pointerDown);
     this.canvas.addEventListener('pointermove', this.pointerMove);

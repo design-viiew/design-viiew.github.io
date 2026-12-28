@@ -76,6 +76,8 @@ export class WalkablePenthouseEngine {
     this.active = false;
     this.eyeHeight = 1.64;
     this.seated = false;
+    this.inBed = false;
+    this.sleeping = false;
     this.stepDistance = 0;
     this.tvOn = false;
     this.walkGoal = null;
@@ -159,6 +161,7 @@ export class WalkablePenthouseEngine {
     this._buildInteractiveChefKitchen();
     this._buildSkyTerrace();
     this._buildMonolithicSpa();
+    this._buildMasterBedroom();
     this._buildPrivateHomeCinema();
     this._buildLivingTV();
     this._buildVolumetricSunbeams();
@@ -785,8 +788,8 @@ export class WalkablePenthouseEngine {
             float aoFloor = smoothstep(0.0, 0.52, gp.y);
             float aoCeil  = smoothstep(3.56, 3.02, gp.y);
             float aoWest  = smoothstep(-6.12, -5.52, gp.x);
-            float aoEast  = smoothstep(8.42, 7.82, gp.x);
-            float aoMidZ  = smoothstep(0.0, 0.46, abs(gp.z - 3.80));
+            float aoEast  = (gp.z < 3.80 || gp.x > 14.0) ? smoothstep(gp.z < 3.80 ? 8.42 : 14.55, gp.z < 3.80 ? 7.82 : 13.95, gp.x) : 1.0;
+            float aoMidZ  = gp.x < 8.45 ? smoothstep(0.0, 0.46, abs(gp.z - 3.80)) : 1.0;
             float aoBackZ = smoothstep(9.06, 8.48, gp.z);
             float aoPartX = gp.z > 3.75 ? smoothstep(0.0, 0.44, abs(gp.x - 1.20)) : 1.0;
 
@@ -994,10 +997,18 @@ export class WalkablePenthouseEngine {
     cinWallPillar2.position.z = 8.75;
     this.scene.add(cinWallTop, cinWallBot, cinWallPillar1, cinWallPillar2);
 
-    // East Spa Solid Travertine Wall (x = 8.42, z = 3.8..9.2)
-    const eastSpaWall = new THREE.Mesh(new THREE.BoxGeometry(0.22, H, 5.4), this.mats.travertine);
-    eastSpaWall.position.set(8.42, H * 0.5, 6.5);
-    this.scene.add(eastSpaWall);
+    // East Spa Travertine Wall split with a 1.6m bronze-framed doorway (z = 4.35..5.95) opening into the Master Bedroom Suite!
+    const eastSpaNorth = new THREE.Mesh(new THREE.BoxGeometry(0.22, H, 0.55), this.mats.travertine);
+    eastSpaNorth.position.set(8.42, H * 0.5, 4.075);
+    const eastSpaSouth = new THREE.Mesh(new THREE.BoxGeometry(0.22, H, 3.25), this.mats.travertine);
+    eastSpaSouth.position.set(8.42, H * 0.5, 7.575);
+    const eastSpaLintel = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.75, 1.60), this.mats.travertine);
+    eastSpaLintel.position.set(8.42, H - 0.375, 5.15);
+    const spaBedFrameL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 2.8, 0.06), this.mats.darkBronze);
+    spaBedFrameL.position.set(8.42, 1.4, 4.35);
+    const spaBedFrameR = spaBedFrameL.clone();
+    spaBedFrameR.position.z = 5.95;
+    this.scene.add(eastSpaNorth, eastSpaSouth, eastSpaLintel, spaBedFrameL, spaBedFrameR);
 
     // Cinema & Spa Partition Wall (x = 1.2, z = 3.8..9.2)
     const midBackPart = new THREE.Mesh(new THREE.BoxGeometry(0.22, H, 5.4), this.mats.plasterWall);
@@ -1005,12 +1016,15 @@ export class WalkablePenthouseEngine {
     this.scene.add(midBackPart);
 
     // 3. ARCHITECTURAL WALLS, DOORWAYS & PANORAMIC BRONZE GLAZING
-    // Outer room boundary colliders
+    // Outer room boundary colliders (L-shaped penthouse including Master Bedroom east wing x: 8.4..14.6, z: 3.8..9.2)
     this.colliders.push(
-      { minX: -6.5, maxX: -6.1, minZ: -7.4, maxZ: 9.4 }, // Far West Exterior Wall
-      { minX: 8.3,  maxX: 8.7,  minZ: -3.7, maxZ: 9.4 }, // Far East Kitchen/Spa Wall
+      { minX: -6.5, maxX: -6.1, minZ: -7.4, maxZ: 9.4 },  // Far West Exterior Wall
+      { minX: 8.3,  maxX: 8.7,  minZ: -3.7, maxZ: 4.35 }, // East Kitchen Wall + Spa Door North Jamb
+      { minX: 8.3,  maxX: 8.7,  minZ: 5.95, maxZ: 9.4 },  // Spa/Bedroom Wall South of Doorway
+      { minX: 14.45, maxX: 14.85, minZ: 3.7, maxZ: 9.4 }, // Far East Master Bedroom Glass Wall
+      { minX: 8.3,  maxX: 14.85, minZ: 3.62, maxZ: 3.98 }, // North Master Bedroom Panoramic Glass Wall
       { minX: -6.4, maxX: 8.6,  minZ: -7.35, maxZ: -7.05 }, // Sky Terrace Glass Railing!
-      { minX: -6.4, maxX: 8.6,  minZ: 9.1,  maxZ: 9.5 },  // Far South Cinema/Spa Back Wall
+      { minX: -6.4, maxX: 14.85, minZ: 9.1, maxZ: 9.5 },  // Far South Cinema/Spa/Bedroom Back Wall
       { minX: 1.05, maxX: 1.35, minZ: 3.7,  maxZ: 9.3 }   // Partition between Cinema & Spa
     );
 
@@ -2606,6 +2620,324 @@ export class WalkablePenthouseEngine {
     this.mainLightList.push({ light: spaLight, base: 0.88 });
   }
 
+  _buildMasterBedroom() {
+    // =========================================================================
+    // 6TH ROOM: CORNER MASTER BEDROOM SUITE (x: +8.4..+14.6, z: +3.8..+9.2)
+    // Dual-aspect corner floor-to-ceiling glass overlooking Dubai Hills sunset,
+    // fluted-walnut headboard wall, sculpted king bed with layered linens,
+    // travertine nightstands, brass lamps & interactive Lie / Sleep mode!
+    // =========================================================================
+    const H = this.ceilH;
+    const bx = 11.5, bz = 6.5, bw = 6.3, bd = 5.4;
+
+    // 1. Wide-Plank Oak Floor & Recessed Coffered Ceiling Slab (in ceilingGroup for Dollhouse!)
+    const bedFloor = new THREE.Mesh(new THREE.PlaneGeometry(bw, bd).rotateX(-Math.PI / 2), this.mats.oakFloor);
+    bedFloor.position.set(bx, 0.002, bz);
+    bedFloor.receiveShadow = true;
+    this.scene.add(bedFloor);
+    this.floorMeshes.push(bedFloor);
+
+    const bedCeil = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.3, 0.28, bd + 0.4), this.mats.plasterWall);
+    bedCeil.position.set(bx + 0.1, H + 0.14, bz);
+    bedCeil.receiveShadow = true;
+    this.ceilingGroup.add(bedCeil);
+
+    // Warm Perimeter Ceiling Cove LED
+    const bedCoveMat = this._makeCoveMat(1.15);
+    const bcF = new THREE.Mesh(new THREE.BoxGeometry(bw - 1.1, 0.04, 0.06), bedCoveMat);
+    bcF.position.set(bx, H - 0.14, 4.35);
+    const bcB = bcF.clone(); bcB.position.z = 8.65;
+    const bcL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, bd - 1.1), bedCoveMat);
+    bcL.position.set(8.95, H - 0.14, bz);
+    const bcR = bcL.clone(); bcR.position.x = 14.05;
+    this.ceilingGroup.add(bcF, bcB, bcL, bcR);
+
+    // 2. Fluted-Walnut Headboard Feature Wall (South z = 9.04) + Corner Panoramic Bronze Glazing (-Z & +X)
+    const headWall = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.1, H, 0.14), this.mats.flutedWalnut);
+    headWall.position.set(bx, H * 0.5, 9.04);
+    headWall.receiveShadow = true;
+    this.scene.add(headWall);
+
+    // Subtle vertical warm LED accent channels flanking headboard wall
+    const vSlotMat = this._makeCoveMat(1.35);
+    [9.45, 13.55].forEach((sx) => {
+      const slot = new THREE.Mesh(new THREE.BoxGeometry(0.032, 2.55, 0.04), vSlotMat);
+      slot.position.set(sx, 1.55, 8.95);
+      this.scene.add(slot);
+    });
+
+    // North Panoramic Sunset Window (z = 3.82, x = 8.4..14.6)
+    const northGlass = new THREE.Mesh(new THREE.BoxGeometry(bw - 0.1, H - 0.08, 0.06), this.mats.clearGlass);
+    northGlass.position.set(bx, (H - 0.08) * 0.5, 3.82);
+    this.scene.add(northGlass);
+    [8.42, 10.5, 12.6, 14.55].forEach((mx) => {
+      const mul = new THREE.Mesh(new THREE.BoxGeometry(0.08, H, 0.14), this.mats.darkBronze);
+      mul.position.set(mx, H * 0.5, 3.82);
+      this.scene.add(mul);
+    });
+    const northTopRail = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.14, 0.16), this.mats.darkBronze);
+    northTopRail.position.set(bx, H - 0.07, 3.82);
+    const northBotRail = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.08, 0.16), this.mats.darkBronze);
+    northBotRail.position.set(bx, 0.04, 3.82);
+    this.scene.add(northTopRail, northBotRail);
+
+    // East Panoramic Skyline Window (x = 14.55, z = 3.8..9.2)
+    const eastGlass = new THREE.Mesh(new THREE.BoxGeometry(0.06, H - 0.08, bd), this.mats.clearGlass);
+    eastGlass.position.set(14.55, (H - 0.08) * 0.5, bz);
+    this.scene.add(eastGlass);
+    [5.6, 7.4, 9.05].forEach((mz) => {
+      const mul = new THREE.Mesh(new THREE.BoxGeometry(0.14, H, 0.08), this.mats.darkBronze);
+      mul.position.set(14.55, H * 0.5, mz);
+      this.scene.add(mul);
+    });
+
+    // Sleek dark-bronze bottom window mullion rail along East skyline glass
+    const eastBotRail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, bd), this.mats.darkBronze);
+    eastBotRail.position.set(14.55, 0.04, bz);
+    const eastTopRail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, bd), this.mats.darkBronze);
+    eastTopRail.position.set(14.55, H - 0.07, bz);
+    this.scene.add(eastBotRail, eastTopRail);
+
+    // Architectural framed sheer linen side drapes framing the corner glass
+    const drapeMat = new THREE.MeshPhysicalMaterial({
+      color: 0xEFE6D8, transparent: true, opacity: 0.72, roughness: 0.9, sheen: 0.7, side: THREE.DoubleSide
+    });
+    [[8.82, 4.02, 0.72, 0], [14.32, 4.25, 0.72, Math.PI / 2], [14.32, 8.65, 0.68, Math.PI / 2]].forEach(([dx, dz, dw, ry]) => {
+      const dr = new THREE.Mesh(new THREE.PlaneGeometry(dw, H - 0.12), drapeMat);
+      dr.position.set(dx, (H - 0.12) * 0.5 + 0.04, dz);
+      dr.rotation.y = ry;
+      this.scene.add(dr);
+    });
+
+    // 3. Hand-Loomed Oatmeal Area Rug Under Bed
+    const bedRug = new THREE.Mesh(
+      makeRoundedSlabGeo(4.35, 3.35, 0.028, 0.08, 0.006),
+      new THREE.MeshPhysicalMaterial({
+        map: this.rugMaps.map,
+        normalMap: this.rugMaps.normalMap,
+        normalScale: new THREE.Vector2(1.1, 1.1),
+        roughnessMap: this.rugMaps.roughnessMap,
+        color: 0xEDE4D5,
+        roughness: 1.0,
+        sheen: 0.55,
+        sheenRoughness: 0.78,
+        envMapIntensity: 0.34
+      })
+    );
+    bedRug.position.set(11.55, 0.004, 7.20);
+    bedRug.receiveShadow = true;
+    this.scene.add(bedRug);
+    const bedRugTop = 0.033;
+
+    // 4. Sculpted King-Size Architectural Platform Bed (centered x = 11.55, headboard against z = 8.95, facing -Z sunset!)
+    const bedGroup = new THREE.Group();
+    bedGroup.position.set(11.55, 0, 7.55);
+
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.14, 2.38), this.mats.flutedWalnut);
+    plinth.position.set(0, 0.07, 0.06);
+    plinth.castShadow = plinth.receiveShadow = true;
+    // Recessed warm floating under-bed LED strip
+    this.bedUnderLedMat = this._makeCoveMat(1.1);
+    const ledF = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.022, 0.025), this.bedUnderLedMat);
+    ledF.position.set(0, 0.035, -1.14);
+    const ledL = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.022, 2.24), this.bedUnderLedMat);
+    ledL.position.set(-1.14, 0.035, 0.04);
+    const ledR = ledL.clone(); ledR.position.x = 1.14;
+    bedGroup.add(plinth, ledF, ledL, ledR);
+
+    // Upholstered cream bouclé bed frame surround
+    const frame = new THREE.Mesh(makeRoundedSlabGeo(2.44, 2.48, 0.24, 0.09, 0.03), this.mats.boucleCream);
+    frame.position.set(0, 0.12, 0.08);
+    frame.castShadow = frame.receiveShadow = true;
+    bedGroup.add(frame);
+
+    // Tall Sculpted Channel-Tufted Upholstered Headboard (3.12m wide across bed + soft wing curves)
+    const hb = new THREE.Mesh(makeRoundedSlabGeo(3.26, 0.20, 1.32, 0.08, 0.04), this.mats.boucleCream);
+    hb.position.set(0, 0.04, 1.28);
+    hb.castShadow = hb.receiveShadow = true;
+    bedGroup.add(hb);
+    // Subtle vertical tufting ridges on headboard
+    for (let t = -3; t <= 3; t++) {
+      const panel = new THREE.Mesh(makeRoundedSlabGeo(0.41, 0.09, 1.12, 0.04, 0.02), this.mats.sandPillow);
+      panel.position.set(t * 0.43, 0.16, 1.18);
+      panel.castShadow = panel.receiveShadow = true;
+      bedGroup.add(panel);
+    }
+
+    // Crisp Linen Mattress + Plump Layered Duvet + Draped Espresso Velvet Foot Throw Blanket
+    const mattress = new THREE.Mesh(makeRoundedSlabGeo(2.04, 2.12, 0.28, 0.10, 0.05), this.mats.sandPillow);
+    mattress.position.set(0, 0.30, 0.04);
+    mattress.castShadow = mattress.receiveShadow = true;
+    const duvet = new THREE.Mesh(makeRoundedSlabGeo(2.14, 1.56, 0.15, 0.14, 0.055), this.mats.boucleCream);
+    duvet.position.set(0, 0.46, -0.26);
+    duvet.castShadow = duvet.receiveShadow = true;
+    const cuff = new THREE.Mesh(makeRoundedSlabGeo(2.16, 0.32, 0.075, 0.06, 0.025), this.mats.linenPillow);
+    cuff.position.set(0, 0.56, 0.36);
+    cuff.castShadow = cuff.receiveShadow = true;
+    const throwBlanket = new THREE.Mesh(makeRoundedSlabGeo(2.22, 0.56, 0.18, 0.10, 0.045), this.mats.espressoPillow);
+    throwBlanket.position.set(0, 0.46, -0.78);
+    throwBlanket.castShadow = throwBlanket.receiveShadow = true;
+    bedGroup.add(mattress, duvet, cuff, throwBlanket);
+
+    // 5 Softly Sculpted Crowned King Pillows (organic rounded edges, zero blocky bricks!)
+    const makeSoftBedPillow = (w, d, h, r, x, y, z, rx, ry, mat) => {
+      const g = new THREE.BoxGeometry(w, h, d, 20, 14, 14);
+      const pos = g.attributes.position, nrm = g.attributes.normal;
+      const half = new THREE.Vector3(w, h, d).multiplyScalar(0.5);
+      const core = half.clone().addScalar(-r), min = core.clone().negate();
+      const pv = new THREE.Vector3(), qv = new THREE.Vector3(), nv = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        pv.fromBufferAttribute(pos, i);
+        qv.copy(pv).clamp(min, core);
+        nv.subVectors(pv, qv).normalize();
+        pv.copy(qv).addScaledVector(nv, r);
+        const nx = pv.x / half.x, ny = pv.y / half.y, nz = pv.z / half.z;
+        const crown = (1 - nx * nx) * (1 - nz * nz) * Math.abs(nv.y) + (1 - ny * ny) * (1 - nx * nx) * Math.abs(nv.z);
+        pv.addScaledVector(nv, crown * 0.042);
+        pos.setXYZ(i, pv.x, pv.y, pv.z);
+        nrm.setXYZ(i, nv.x, nv.y, nv.z);
+      }
+      g.computeVertexNormals();
+      const p = new THREE.Mesh(g, mat);
+      p.position.set(x, y, z);
+      p.rotation.set(rx, ry, 0, 'YXZ');
+      p.castShadow = p.receiveShadow = true;
+      bedGroup.add(p);
+    };
+    makeSoftBedPillow(0.76, 0.22, 0.50, 0.08, -0.46, 0.80, 0.96, -0.22, 0.03, this.mats.linenPillow);
+    makeSoftBedPillow(0.76, 0.22, 0.50, 0.08,  0.46, 0.80, 0.96, -0.22, -0.03, this.mats.linenPillow);
+    makeSoftBedPillow(0.64, 0.18, 0.42, 0.07, -0.44, 0.74, 0.76, -0.34, 0.06, this.mats.boucleCream);
+    makeSoftBedPillow(0.64, 0.18, 0.42, 0.07,  0.44, 0.74, 0.76, -0.34, -0.06, this.mats.boucleCream);
+    makeSoftBedPillow(0.56, 0.14, 0.28, 0.06,  0.00, 0.68, 0.58, -0.32, 0.00, this.mats.espressoPillow);
+
+    this.scene.add(bedGroup);
+    this._addShadowDecal(11.55, 7.60, 3.05, 2.95, bedRugTop, 0.48);
+    this.colliders.push({ minX: 10.22, maxX: 12.88, minZ: 6.22, maxZ: 8.95 });
+
+    // Upholstered Bouclé End-of-Bed Bench
+    const benchBase = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.20, 0.40), this.mats.darkBronze);
+    benchBase.position.set(11.55, 0.10, 5.76);
+    const benchTop = new THREE.Mesh(makeRoundedSlabGeo(1.70, 0.48, 0.22, 0.10, 0.05), this.mats.linenPillow);
+    benchTop.position.set(11.55, 0.20, 5.76);
+    benchTop.castShadow = benchTop.receiveShadow = true;
+    this.scene.add(benchBase, benchTop);
+    this._addShadowDecal(11.55, 5.76, 1.95, 0.72, bedRugTop, 0.42);
+    this.colliders.push({ minX: 10.62, maxX: 12.48, minZ: 5.44, maxZ: 6.08 });
+
+    // 5. Dual Floating Travertine Nightstands + Brushed-Brass Opal Globe Bedside Lamps
+    this.bedLampMats = [];
+    this.bedLampLights = [];
+    [9.82, 13.28].forEach((nx) => {
+      const ns = new THREE.Mesh(makeRoundedSlabGeo(0.64, 0.48, 0.34, 0.03, 0.015), this.mats.travertine);
+      ns.position.set(nx, 0.22, 8.62);
+      ns.castShadow = ns.receiveShadow = true;
+      const pull = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.016, 0.03), this.mats.brushedBrass);
+      pull.position.set(nx, 0.40, 8.37);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.095, 0.04, 20), this.mats.brushedBrass);
+      base.position.set(nx, 0.58, 8.62);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.28, 12), this.mats.brushedBrass);
+      stem.position.set(nx, 0.72, 8.62);
+      const globeMat = new THREE.MeshStandardMaterial({
+        color: 0xFFF2D6, emissive: new THREE.Color(0xFFD08A), emissiveIntensity: 1.15, roughness: 0.25
+      });
+      this.bedLampMats.push(globeMat);
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.095, 20, 16), globeMat);
+      globe.position.set(nx, 0.90, 8.62);
+      this.scene.add(ns, pull, base, stem, globe);
+      this._addShadowDecal(nx, 8.62, 0.86, 0.68, bedRugTop, 0.42);
+      this.colliders.push({ minX: nx - 0.38, maxX: nx + 0.38, minZ: 8.30, maxZ: 8.95 });
+
+      const pt = new THREE.PointLight(0xFFD190, 0.78, 5.2);
+      pt.position.set(nx, 0.98, 8.48);
+      this.scene.add(pt);
+      this.bedLampLights.push({ light: pt, base: 0.78 });
+      this.mainLightList.push({ light: pt, base: 0.78 });
+    });
+
+    // Minimalist Travertine Console & Sculpted Vase on West Wall (south of Spa doorway)
+    const consoleTop = new THREE.Mesh(makeRoundedSlabGeo(0.46, 1.56, 0.08, 0.03, 0.012), this.mats.travertine);
+    consoleTop.position.set(8.84, 0.72, 7.55);
+    const consoleBase = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.72, 1.38), this.mats.flutedWalnut);
+    consoleBase.position.set(8.82, 0.36, 7.55);
+    const bVasePts = [new THREE.Vector2(0.05, 0), new THREE.Vector2(0.09, 0.09), new THREE.Vector2(0.075, 0.21), new THREE.Vector2(0.04, 0.28)];
+    const bVase = new THREE.Mesh(new THREE.LatheGeometry(bVasePts, 24), this.mats.ceramicVase);
+    bVase.position.set(8.84, 0.80, 7.28);
+    bVase.castShadow = true;
+    this.scene.add(consoleTop, consoleBase, bVase);
+    this.colliders.push({ minX: 8.55, maxX: 9.15, minZ: 6.72, maxZ: 8.38 });
+
+    // Overhead gentle warm suite chandelier fill
+    const bedCeilLight = new THREE.PointLight(0xFFDEB2, 0.92, 10.5);
+    bedCeilLight.position.set(11.55, H - 0.55, 6.2);
+    this.scene.add(bedCeilLight);
+    this.mainLightList.push({ light: bedCeilLight, base: 0.92 });
+
+    // Register King Bed as an interactive "Lie down / Sleep" object!
+    this._registerInteractable({
+      id: 'master_bed',
+      title: 'Sculpted King Bed · Master Suite',
+      getActionText: () => this.inBed ? 'Get out of bed' : 'Lie on the bed & face the skyline',
+      meshes: [mattress, duvet, cuff, throwBlanket, hb],
+      pos: new THREE.Vector3(11.55, 0.72, 7.45),
+      radius: 3.1,
+      onInteract: () => this.toggleBed()
+    });
+  }
+
+  toggleBed() {
+    this.gardenIntro = null;
+    if (this.dollhouseMode) this.setDollhouseMode(false);
+    if (this.seated) { this.seated = false; }
+    this.stopWalking();
+    this.inBed = !this.inBed;
+    if (!this.inBed && this.sleeping) {
+      this.sleeping = false;
+      this._applySleepMood(false);
+    }
+    this.eyeHeight = this.inBed ? 1.18 : 1.64;
+    if (this.inBed) {
+      // Unobstructed luxury waking-up view slightly above pillows across duvet, bench & Burj Khalifa sunset!
+      this.targetPos.set(11.55, 1.18, 7.98);
+      this.targetYaw = -0.10;
+      this.targetPitch = -0.04;
+    } else {
+      this.targetPos.set(9.75, 1.64, 6.45);
+      this.targetYaw = -1.05;
+      this.targetPitch = -0.04;
+    }
+    this.callbacks.onStateChange?.('bed', this.inBed, this.inBed ? 'Relaxing in bed · Tap Sleep to dim lights' : 'Out of bed');
+  }
+
+  _applySleepMood(sleepOn) {
+    this.setMainLights(!sleepOn);
+    this.setCoveLeds(!sleepOn);
+    this.bedLampMats?.forEach((m) => { m.emissiveIntensity = sleepOn ? 0.08 : 1.15; });
+    if (this.bedUnderLedMat) {
+      this.bedUnderLedMat.color.copy(new THREE.Color(0xFFD591)).multiplyScalar(sleepOn ? 0.25 : 1.1);
+    }
+    // Calm midnight-sanctuary tone when Sleep mode is active
+    this.renderer.toneMappingExposure = sleepOn ? 0.56 : (this.timeNorm > 0.76 ? 0.98 : 0.90);
+    if (this.oceanCycloMat) {
+      this.oceanCycloMat.color.setHex(sleepOn ? 0x3C4B72 : 0xF6F2EC);
+    }
+    if (this.upperSkyMat) {
+      this.upperSkyMat.color.setHex(sleepOn ? 0x091024 : 0x5A6C88);
+    }
+    if (this.hemiLight) this.hemiLight.intensity = sleepOn ? 0.16 : 0.42;
+  }
+
+  toggleSleep() {
+    if (!this.inBed) this.toggleBed();
+    this.sleeping = !this.sleeping;
+    this._applySleepMood(this.sleeping);
+    if (this.sleeping) {
+      this.targetPitch = 0.08;
+    } else {
+      this.targetPitch = -0.04;
+    }
+    this.callbacks.onStateChange?.('sleep', this.sleeping, this.sleeping ? 'Sleep mode · Suite lights dimmed' : 'Good morning · Suite lights restored');
+  }
+
   _buildPrivateHomeCinema() {
     // Private 4K Home Cinema (x: -6.2..+1.0, z: +3.8..+9.2)
     // Fluted Smoked-Walnut Acoustic Side & Screen Walls + Vertical Glowing Linear LED Slots!
@@ -2737,6 +3069,7 @@ export class WalkablePenthouseEngine {
   toggleSeat() {
     this.gardenIntro = null;
     if (this.dollhouseMode) this.setDollhouseMode(false);
+    if (this.inBed) { this.inBed = false; if (this.sleeping) { this.sleeping = false; this._applySleepMood(false); } }
     this.stopWalking();
     this.seated = !this.seated;
     this.eyeHeight = this.seated ? 1.12 : 1.64;
@@ -2771,38 +3104,115 @@ export class WalkablePenthouseEngine {
       return;
     }
 
-    // Cinema Golden-Hour Coastal & Desert Dunes Film Loop
-    const g = ctx.createLinearGradient(0, 0, 0, 288);
-    g.addColorStop(0.0, '#0C1E3A');
-    g.addColorStop(0.46, '#D96B27');
-    g.addColorStop(0.58, '#FFD175');
-    g.addColorStop(1.0, '#2B180D');
+    // Photoreal-inspired Twilight Dubai Skyline, Moving Cumulus Clouds & Reflecting Lake Film Loop
+    const g = ctx.createLinearGradient(0, 0, 0, 200);
+    g.addColorStop(0.00, '#071128');
+    g.addColorStop(0.32, '#1A2D54');
+    g.addColorStop(0.62, '#6A4C63');
+    g.addColorStop(0.84, '#D97B3A');
+    g.addColorStop(1.00, '#FFD88A');
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 512, 288);
+    ctx.fillRect(0, 0, 512, 200);
 
-    const sx = 256 + Math.sin(t * 0.45) * 95;
-    const sy = 128 + Math.cos(t * 0.3) * 14;
-    const sg = ctx.createRadialGradient(sx, sy, 4, sx, sy, 110);
-    sg.addColorStop(0, '#FFFDF0');
-    sg.addColorStop(0.35, 'rgba(255, 198, 92, 0.72)');
-    sg.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    // Subtle twilight stars in upper sapphire sky
+    for (let i = 0; i < 24; i++) {
+      const px = ((i * 73.1 + 19) % 512);
+      const py = ((i * 29.7 + 7) % 86);
+      const tw = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 1.4 + i * 2.1));
+      ctx.fillStyle = `rgba(220,236,255,${tw.toFixed(2)})`;
+      ctx.fillRect(px, py, i % 5 === 0 ? 1.8 : 1.1, i % 5 === 0 ? 1.8 : 1.1);
+    }
+
+    // Softly glowing low golden sun halo drifting subtly behind skyline
+    const sx = 248 + Math.sin(t * 0.16) * 28;
+    const sy = 162 + Math.cos(t * 0.12) * 5;
+    const sg = ctx.createRadialGradient(sx, sy, 4, sx, sy, 132);
+    sg.addColorStop(0.00, 'rgba(255,250,224,0.95)');
+    sg.addColorStop(0.20, 'rgba(255,196,102,0.68)');
+    sg.addColorStop(0.55, 'rgba(218,112,62,0.22)');
+    sg.addColorStop(1.00, 'rgba(218,112,62,0)');
     ctx.fillStyle = sg;
-    ctx.fillRect(0, 0, 512, 288);
+    ctx.fillRect(0, 0, 512, 200);
 
-    // Parallax mountain/dune ridges
-    ['rgba(74, 38, 18, 0.75)', 'rgba(34, 18, 10, 0.95)'].forEach((col, layer) => {
-      ctx.fillStyle = col;
+    // Drifting sunlit twilight cloud bands
+    ctx.fillStyle = 'rgba(255,212,168,0.16)';
+    for (let c = 0; c < 5; c++) {
+      const cx = ((c * 132 + t * (4 + c * 1.4)) % 680) - 84;
+      const cy = 54 + c * 19;
       ctx.beginPath();
-      ctx.moveTo(0, 288);
-      for (let x = 0; x <= 32; x++) {
-        const px = (x / 32) * 512;
-        const py = (182 + layer * 28) + Math.sin(x * 0.35 + t * (0.5 + layer * 0.35)) * 18;
-        ctx.lineTo(px, py);
-      }
-      ctx.lineTo(512, 288);
-      ctx.closePath();
+      ctx.ellipse(cx, cy, 58 + (c % 2) * 24, 9 + (c % 3) * 3, 0, 0, Math.PI * 2);
       ctx.fill();
-    });
+    }
+
+    // Detailed silhouetted Dubai skyline + Burj Khalifa spire (mirrored into lake below!)
+    const drawSkyline = (baseY, flip) => {
+      const dir = flip ? 1 : -1;
+      ctx.fillStyle = flip ? 'rgba(18,16,28,0.72)' : '#121320';
+      // Horizon towers
+      const towers = [
+        [24, 18, 42], [46, 14, 58], [68, 22, 34], [102, 16, 66], [128, 20, 46], [156, 15, 74],
+        [182, 24, 38], [216, 14, 62], [298, 16, 56], [326, 22, 40], [356, 15, 78], [384, 19, 52],
+        [414, 24, 36], [448, 16, 64], [476, 20, 48]
+      ];
+      towers.forEach(([x, w, h], idx) => {
+        ctx.fillRect(x, flip ? baseY : baseY - h, w, h);
+        // Subtle twinkling warm apartment windows
+        if (!flip) {
+          ctx.fillStyle = 'rgba(255,214,148,0.52)';
+          for (let wy = 6; wy < h - 4; wy += 7) {
+            if (((idx * 7 + wy) % 3) !== 0) {
+              ctx.fillRect(x + 3 + ((wy + idx) % 6), baseY - wy, 2.2, 1.8);
+              if (w > 16) ctx.fillRect(x + w - 7, baseY - wy, 2.0, 1.8);
+            }
+          }
+          ctx.fillStyle = '#121320';
+        }
+      });
+      // Centerpiece Burj Khalifa stepped spire
+      const bx = 256;
+      [
+        [34, 16], [26, 30], [19, 44], [13, 58], [8, 72], [4, 86], [1.6, 108]
+      ].forEach(([tw, th]) => {
+        ctx.fillRect(bx - tw * 0.5, flip ? baseY : baseY - th, tw, th);
+      });
+      if (!flip) {
+        const blink = 0.4 + 0.6 * Math.sin(t * 3.2);
+        ctx.fillStyle = `rgba(255,84,64,${blink.toFixed(2)})`;
+        ctx.beginPath(); ctx.arc(bx, baseY - 109, 2.1, 0, Math.PI * 2); ctx.fill();
+      }
+      void dir;
+    };
+    drawSkyline(196, false);
+
+    // Rippling Twilight Water Reflection (y = 196..288)
+    const wg = ctx.createLinearGradient(0, 196, 0, 288);
+    wg.addColorStop(0.00, '#3C3248');
+    wg.addColorStop(0.35, '#1D253B');
+    wg.addColorStop(1.00, '#090D18');
+    ctx.fillStyle = wg;
+    ctx.fillRect(0, 196, 512, 92);
+    drawSkyline(196, true);
+
+    // Animated golden sun reflection path shimmering across lake ripples
+    for (let ry = 0; ry < 26; ry++) {
+      const y = 198 + ry * 3.5;
+      const spread = 14 + ry * 3.6;
+      const shift = Math.sin(t * 2.4 + ry * 0.9) * (3 + ry * 0.35);
+      const alpha = Math.max(0.04, 0.56 - ry * 0.018);
+      ctx.fillStyle = `rgba(255,208,128,${alpha.toFixed(3)})`;
+      ctx.fillRect(sx - spread * 0.5 + shift, y, spread, 1.8);
+    }
+
+    // Gentle foreground palm silhouettes framing corners + subtle filmic letterbox & vignette
+    ctx.fillStyle = 'rgba(10,12,18,0.88)';
+    const sway = Math.sin(t * 0.7) * 4;
+    ctx.fillRect(0, 0, 512, 12);
+    ctx.fillRect(0, 276, 512, 12);
+    ctx.beginPath();
+    ctx.moveTo(0, 276);
+    ctx.quadraticCurveTo(22 + sway, 224, 52 + sway, 210);
+    ctx.quadraticCurveTo(24 + sway, 240, 14, 276);
+    ctx.fill();
     (tv ? this.tvTex : this.cinemaTex).needsUpdate = true;
   }
 
@@ -2850,14 +3260,17 @@ export class WalkablePenthouseEngine {
     this.stopWalking();
     this.hoveredInteractable = null;
     this.seated = false;
+    this.inBed = false;
+    if (this.sleeping) { this.sleeping = false; this._applySleepMood(false); }
     this.eyeHeight = 1.64;
     // Magazine-grade architectural diagonal compositions showcasing full room depth + Dubai sunset panorama!
     const presets = {
-      reception: { x: 0.48, z: 2.34, yaw: 0.57, pitch: .085 },
+      reception: { x: 0.48,  z: 2.34,  yaw: 0.57,  pitch: .085 },
       kitchen:   { x: 1.92,  z: -2.05, yaw: -2.32, pitch: -0.06 },
       terrace:   { x: -3.95, z: -5.25, yaw: -1.32, pitch: -0.04 },
       spa:       { x: 2.38,  z: 4.95,  yaw: -2.52, pitch: -0.05 },
-      cinema:    { x: -5.15, z: 4.65,  yaw: -2.56, pitch: -0.03 }
+      cinema:    { x: -5.15, z: 4.65,  yaw: -2.56, pitch: -0.03 },
+      bedroom:   { x: 9.42,  z: 4.86,  yaw: -2.36, pitch: -0.06 }
     };
     const p = presets[roomKey] || presets.reception;
     this.gardenIntro = roomKey === 'reception' && withGlide && !this.seenGarden ? 0 : null;
@@ -2887,13 +3300,16 @@ export class WalkablePenthouseEngine {
 
   getCurrentRoomKey() {
     if (this.pos.z < -3.6) return 'terrace';
-    if (this.pos.z > 3.8) return this.pos.x < 1.2 ? 'cinema' : 'spa';
+    if (this.pos.z > 3.8) {
+      if (this.pos.x > 8.4) return 'bedroom';
+      return this.pos.x < 1.2 ? 'cinema' : 'spa';
+    }
     return this.pos.x > 1.3 ? 'kitchen' : 'reception';
   }
 
   getRadarCoords() {
-    // Maps world x [-6.2..8.4], z [-7.2..9.2] -> SVG viewBox [4..136], [4..90]
-    const ux = THREE.MathUtils.clamp((this.pos.x - (-6.2)) / 14.6, 0, 1);
+    // Maps full L-shaped penthouse world x [-6.2..14.6], z [-7.2..9.2] -> SVG viewBox [4..136], [4..90]
+    const ux = THREE.MathUtils.clamp((this.pos.x - (-6.2)) / 20.8, 0, 1);
     const uz = THREE.MathUtils.clamp((this.pos.z - (-7.2)) / 16.4, 0, 1);
     return {
       rx: 8 + ux * 124,
@@ -2906,6 +3322,9 @@ export class WalkablePenthouseEngine {
     this.mainLightsOn = on;
     this.mainLightList.forEach((item) => {
       item.light.intensity = on ? item.base : 0.05;
+    });
+    this.bedLampMats?.forEach((m) => {
+      m.emissiveIntensity = on ? 1.15 : 0.06;
     });
     this.chandelierCrystalMats.forEach((m) => {
       m.color.setHex(on ? 0xFFF3DE : 0x62584D);
@@ -3032,14 +3451,15 @@ export class WalkablePenthouseEngine {
 
   setDollhouseMode(on) {
     if (on && this.seated) this.toggleSeat();
+    if (on && this.inBed) this.toggleBed();
     this.hoveredInteractable = null;
     this.dollhouseMode = !!on;
     if (this.ceilingGroup) this.ceilingGroup.visible = !this.dollhouseMode;
     if (this.dollhouseMode) {
       this._dhAzimuth = 0.62;
       this._dhTargetAz = 0.62;
-      this._dhPolar = 0.86;
-      this._dhRadius = 18.5;
+      this._dhPolar = 0.84;
+      this._dhRadius = 22.8;
       this.walkRing.visible = false;
     } else {
       this.camera.rotation.order = 'YXZ';
@@ -3125,9 +3545,10 @@ export class WalkablePenthouseEngine {
   // COLLISION-SAFE WALKING, CLICK-TO-WALK & PROXIMITY / CLICK INTERACTION
   // =========================================================================
   _tryMoveTo(nx, nz) {
-    // Clamp outer penthouse bounds
-    let x = THREE.MathUtils.clamp(nx, -5.95, 8.15);
+    // Clamp L-shaped penthouse outer bounds (Master Bedroom extends east x: 8.4..14.6 for z > 3.8!)
     let z = THREE.MathUtils.clamp(nz, -6.90, 8.85);
+    const maxBoundX = z > 3.85 ? 14.22 : 8.15;
+    let x = THREE.MathUtils.clamp(nx, -5.95, maxBoundX);
     const r = 0.32; // player body radius
 
     for (let i = 0; i < this.colliders.length; i++) {
@@ -3294,6 +3715,7 @@ export class WalkablePenthouseEngine {
     const floorHits = this.raycaster.intersectObjects(this.floorMeshes, false);
     if (floorHits.length > 0 && floorHits[0].distance < 40) {
       if (this.seated) this.toggleSeat();
+      if (this.inBed) this.toggleBed();
       if (this.dollhouseMode) {
         this._tryMoveTo(floorHits[0].point.x, floorHits[0].point.z);
         this.setDollhouseMode(false);
@@ -3359,9 +3781,9 @@ export class WalkablePenthouseEngine {
 
     if (this.dollhouseMode) {
       this._dhAzimuth = (this._dhAzimuth ?? 0.62) + ((this._dhTargetAz ?? 0.62) - (this._dhAzimuth ?? 0.62)) * (1 - Math.exp(-dt * 7));
-      const r = this._dhRadius ?? 18.5;
-      const p = this._dhPolar ?? 0.86;
-      const cx = 1.1, cz = 0.8;
+      const r = this._dhRadius ?? 22.8;
+      const p = this._dhPolar ?? 0.84;
+      const cx = 4.1, cz = 1.6;
       this.camera.position.set(
         cx + Math.cos(this._dhAzimuth) * Math.sin(p) * r,
         1.2 + Math.cos(p) * r,
@@ -3377,6 +3799,7 @@ export class WalkablePenthouseEngine {
 
       if (Math.abs(fwd) > 0.01 || Math.abs(strafe) > 0.01) {
         if (this.seated) this.toggleSeat();
+        if (this.inBed) this.toggleBed();
         this.walkGoal = null;
         const len = Math.hypot(fwd, strafe);
         if (len > 1) { fwd /= len; strafe /= len; }
@@ -3385,7 +3808,7 @@ export class WalkablePenthouseEngine {
         const dx = (-sinY * fwd + cosY * strafe) * speed;
         const dz = (-cosY * fwd - sinY * strafe) * speed;
         this._tryMoveTo(this.targetPos.x + dx, this.targetPos.z + dz);
-      } else if (this.walkGoal && !this.seated) {
+      } else if (this.walkGoal && !this.seated && !this.inBed) {
         const x = this.walkGoal.x - startX, z = this.walkGoal.z - startZ;
         const distance = Math.hypot(x,z);
         if (distance < .04) this.walkGoal = null;
@@ -3396,21 +3819,21 @@ export class WalkablePenthouseEngine {
         }
       }
       const walked = Math.hypot(this.targetPos.x-startX,this.targetPos.z-startZ);
-      if (!this.seated && walked > 0 && walked < .15) {
+      if (!this.seated && !this.inBed && walked > 0 && walked < .15) {
         this.stepDistance += walked;
         if (this.stepDistance >= .69) {
           this.stepDistance -= .69;
-          const rug = this.pos.x < -.5 && this.pos.x > -4.5 && Math.abs(this.pos.z) < 1.75;
+          const rug = (this.pos.x < -.5 && this.pos.x > -4.5 && Math.abs(this.pos.z) < 1.75) || (this.pos.x > 9.4 && this.pos.x < 13.7 && this.pos.z > 5.5 && this.pos.z < 8.8);
           this.callbacks.onStep?.(rug ? 'rug' : this.getCurrentRoomKey());
         }
       }
-      const posDamp = 1 - Math.exp(-dt * (this.seated ? 4.8 : 9.5));
+      const posDamp = 1 - Math.exp(-dt * (this.seated || this.inBed ? 4.8 : 9.5));
       const lookDamp = 1 - Math.exp(-dt * 14.0);
 
       this.pos.x += (this.targetPos.x - this.pos.x) * posDamp;
       this.pos.z += (this.targetPos.z - this.pos.z) * posDamp;
-      const strideBob = walked > .001 && !this.seated ? Math.sin(this.stepDistance * Math.PI * 2 / .69) * .014 : 0;
-      this.pos.y += (this.eyeHeight + strideBob - this.pos.y) * (1 - Math.exp(-dt * (this.seated ? 6 : 16)));
+      const strideBob = walked > .001 && !this.seated && !this.inBed ? Math.sin(this.stepDistance * Math.PI * 2 / .69) * .014 : 0;
+      this.pos.y += (this.eyeHeight + strideBob - this.pos.y) * (1 - Math.exp(-dt * (this.seated || this.inBed ? 6 : 16)));
 
       this.yaw += (this.targetYaw - this.yaw) * lookDamp;
       this.pitch += (this.targetPitch - this.pitch) * lookDamp;

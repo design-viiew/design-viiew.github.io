@@ -17,6 +17,7 @@
     { id: 'terrace', name: 'Sky Terrace' },
     { id: 'kitchen', name: 'Oak Kitchen' },
     { id: 'spa', name: 'Private Spa' },
+    { id: 'bedroom', name: 'Master Suite' },
     { id: 'cinema', name: 'Home Cinema' }
   ];
 
@@ -69,8 +70,8 @@
         properties: {
           room: {
             type: 'string',
-            enum: ['reception', 'kitchen', 'terrace', 'spa', 'cinema', 'exterior'],
-            description: 'Target room or exterior tower view'
+            enum: ['reception', 'kitchen', 'terrace', 'spa', 'bedroom', 'cinema', 'exterior'],
+            description: 'Target room (including corner master bedroom suite) or exterior tower view'
           }
         },
         required: ['room']
@@ -104,8 +105,8 @@
         properties: {
           feature: {
             type: 'string',
-            enum: ['seat', 'tv', 'fire', 'lights', 'led', 'water', 'fridge', 'oven', 'cabinets', 'curtains', 'balcony', 'material'],
-            description: 'Interactive room control to toggle'
+            enum: ['seat', 'bed', 'sleep', 'tv', 'fire', 'lights', 'led', 'water', 'fridge', 'oven', 'cabinets', 'curtains', 'balcony', 'material'],
+            description: 'Interactive room control to toggle (including lie on king bed & sleep mode)'
           }
         },
         required: ['feature']
@@ -279,7 +280,7 @@
         const idx = ROOMS.findIndex(r => r.id === room);
         const picked = ROOMS[idx >= 0 ? idx : 0];
         const thumbs = document.querySelectorAll('#thumbs button');
-        if (thumbs[idx >= 0 ? idx : 0]) thumbs[idx >= 0 ? idx : 0].click();
+        if (idx >= 0 && thumbs[idx]) thumbs[idx].click();
         return {
           room: picked.id,
           name: picked.name,

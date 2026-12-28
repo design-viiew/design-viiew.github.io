@@ -16,6 +16,7 @@ Design View builds photoreal, browser-based walkable 3D architectural tours for 
 - Sky Terrace: `https://design-viiew.github.io/tour.html#/room=terrace`
 - Oak Kitchen: `https://design-viiew.github.io/tour.html#/room=kitchen`
 - Private Spa: `https://design-viiew.github.io/tour.html#/room=spa`
+- Master Bedroom Suite: `https://design-viiew.github.io/tour.html#/room=bedroom`
 - Home Cinema: `https://design-viiew.github.io/tour.html#/room=cinema`
 - Exterior Tower (40 Floors): `https://design-viiew.github.io/tour.html#/room=exterior`
 - Specific Tower Floor (`1`–`40`): `https://design-viiew.github.io/tour.html#/fl=21`

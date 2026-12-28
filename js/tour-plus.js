@@ -289,6 +289,7 @@
     kitchen: 'Welcome to the bespoke oak chef kitchen. Click the Sub-Zero fridge, ovens, fluted cabinets, or brass faucet to experience live interaction.',
     terrace: 'Step onto the cantilevered sky terrace. Drag the time-of-day dial to watch Dubai golden hour transform into twilight.',
     spa: 'Inside the monolithic travertine spa suite. Tap the brass faucets or rain shower to hear spatial water acoustics.',
+    bedroom: 'Welcome to the corner master bedroom suite. Click the king bed to lie down facing the Dubai Hills skyline, or toggle Sleep mode.',
     cinema: 'Welcome to the private 4K home cinema with automated evening dimming and panoramic skyline views.'
   };
   const voiceBtn = d.getElementById('dvp-voice');

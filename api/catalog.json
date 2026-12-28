@@ -49,6 +49,13 @@
         "url": "https://design-viiew.github.io/tour.html#/room=spa"
       },
       {
+        "id": "bedroom",
+        "name": "Master Suite",
+        "category": "interior",
+        "description": "Corner master bedroom with panoramic Dubai Hills skyline glass, sculpted king bed, nightstands and interactive Lie / Sleep mode.",
+        "url": "https://design-viiew.github.io/tour.html#/room=bedroom"
+      },
+      {
         "id": "cinema",
         "name": "Home Cinema",
         "category": "interior",

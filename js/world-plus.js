@@ -1079,21 +1079,90 @@ export function buildWorldPlus(engine, options = {}) {
     v3.r.push(box(13.8, 0.34, 6.8, ROOF, 0, 3.65, 2.0), box(6.4, 0.34, 11.0, ROOF, -3.7, 3.65, -2.5), box(8.4, 0.34, 6.2, ROOF, 1.8, 6.55, 2.0), box(8.5, 0.10, 6.3, BRONZE, 1.8, 6.75, 2.0));
     v3.g.push(box(8.2, 2.7, 0.16, 0xFFFFFF, 1.6, 1.65, 5.14), box(6.0, 2.1, 0.16, 0xFFFFFF, 1.8, 4.95, 4.84), box(0.16, 2.6, 6.4, 0xFFFFFF, -6.62, 1.7, -2.5));
 
-    const vWallMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, envMapIntensity: 0.38 });
-    const vRoofMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, envMapIntensity: 0.32 });
-    const vGlassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x1A2028, metalness: 0.68, roughness: 0.05, clearcoat: 1.0,
-      emissive: new THREE.Color(0xE89B4C), emissiveIntensity: 0.55, envMapIntensity: 2.2
+    const vWallTex = canvasTex(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#DED3C2';
+      ctx.fillRect(0, 0, w, h);
+      const r = rng(991);
+      // Warm Roman travertine ashlar stone bands & subtle trowel stucco patina
+      for (let y = 0; y < h; y += 32) {
+        const shade = 206 + Math.floor(r() * 24);
+        ctx.fillStyle = `rgb(${shade},${shade - 10},${shade - 22})`;
+        ctx.fillRect(0, y + 1, w, 30);
+        for (let k = 0; k < 5; k++) {
+          ctx.fillStyle = r() > 0.5 ? 'rgba(138,122,100,0.12)' : 'rgba(255,248,236,0.16)';
+          ctx.fillRect(0, y + 4 + r() * 22, w, 1.5);
+        }
+        ctx.fillStyle = 'rgba(92,80,66,0.22)';
+        ctx.fillRect(0, y, w, 1);
+      }
+      for (let i = 0; i < 1800; i++) {
+        ctx.fillStyle = r() > 0.5 ? 'rgba(255,248,238,0.14)' : 'rgba(96,82,68,0.12)';
+        ctx.fillRect(r() * w, r() * h, 1.5, 1.5);
+      }
+    }, [1.5, 1.5]);
+    const vGlassTex = canvasTex(256, 128, (ctx, w, h) => {
+      const r = rng(442);
+      ctx.fillStyle = '#18202B'; ctx.fillRect(0, 0, w, h);
+      const cols = 4, cw = w / cols;
+      for (let c = 0; c < cols; c++) {
+        const x0 = c * cw;
+        if (r() > 0.25) {
+          const g = ctx.createLinearGradient(x0, 0, x0, h);
+          g.addColorStop(0.0, '#FFE8BD');
+          g.addColorStop(0.45, '#C88D50');
+          g.addColorStop(1.0, '#2C1F14');
+          ctx.fillStyle = g;
+          ctx.fillRect(x0 + 3, 4, cw - 6, h - 8);
+          // Sheer curtain edge silhouette
+          ctx.fillStyle = 'rgba(24,18,14,0.34)';
+          ctx.fillRect(x0 + 3, 4, 11, h - 8);
+        }
+        ctx.fillStyle = '#1E1813';
+        ctx.fillRect(x0, 0, 3, h);
+      }
     });
+    const vWallMat = new THREE.MeshStandardMaterial({ map: vWallTex, vertexColors: true, roughness: 0.88, envMapIntensity: 0.38 });
+    vWallMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'varying vec3 vVWp;\nvarying vec3 vVWN;\n' + sh.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvVWp = transformed;\nvVWN = abs(objectNormal);'
+      );
+      sh.fragmentShader = 'varying vec3 vVWp;\nvarying vec3 vVWN;\n' + sh.fragmentShader.replace(
+        '#include <map_fragment>',
+        `vec2 vwUv = vVWN.x > 0.5 ? vVWp.zy : (vVWN.z > 0.5 ? vVWp.xy : vVWp.xz);
+         vec4 sampledDiffuseColor = texture2D(map, vwUv * 0.16);
+         diffuseColor *= sampledDiffuseColor;`
+      );
+    };
+    const vRoofMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.80, envMapIntensity: 0.34 });
+    const vGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x1A2028, metalness: 0.64, roughness: 0.05, clearcoat: 1.0,
+      emissiveMap: vGlassTex, emissive: new THREE.Color(0xF6B262), emissiveIntensity: 0.72, envMapIntensity: 2.2
+    });
+    vGlassMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'varying vec3 vGWp;\nvarying vec3 vGWN;\n' + sh.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvGWp = transformed;\nvGWN = abs(objectNormal);'
+      );
+      sh.fragmentShader = 'varying vec3 vGWp;\nvarying vec3 vGWN;\n' + sh.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `vec2 gUv = vGWN.x > 0.5 ? vec2(vGWp.z * 0.14, (vGWp.y - 0.4) * 0.34) : vec2(vGWp.x * 0.14, (vGWp.y - 0.4) * 0.34);
+         totalEmissiveRadiance *= texture2D(emissiveMap, gUv).rgb;`
+      );
+    };
     dyn.villaGlass.push(vGlassMat);
 
-    // Deep side reveals and screened rear elevations remain visible from above.
+    // Deep side reveals, perimeter privacy hedges & warm architectural landscape walls!
     for (const [i,v] of [v1,v2,v3].entries()) {
       const rear=[-5.24,-4.84,-7.72][i], cx=i===2?-3.7:0;
       v.g.push(box(5,2.42,.14,0xffffff,cx,1.67,rear));
       for (let j=-3;j<=3;j++) v.w.push(box(.09,2.66,.38,BRONZE,cx+j*.81,1.67,rear-.1));
       v.r.push(box(5.82,.15,1.24,WOOD,cx,3.03,rear-.49));
-      v.w.push(box(17.8,.14,15.6,0xb29e83,0,.065,0));
+      v.w.push(box(17.8,.14,15.6,0xb8a58b,0,.065,0));
+      // Landscaped perimeter low garden wall + lush Mediterranean cypress hedge strip
+      v.w.push(box(17.8,0.82,0.34,TRAV,0,0.41,-7.65));
+      v.w.push(box(0.34,0.82,15.6,TRAV,-8.75,0.41,0));
+      v.w.push(box(0.34,0.82,15.6,TRAV,8.75,0.41,0));
       for (let j=0;j<6;j++) v.w.push(box(2,.09,.54,TRAV,2,.09,8.18+j*.72));
     }
     const variants = [v1, v2, v3].map(v => ({ geo: { w: mergeColored(v.w), r: mergeColored(v.r), g: mergeColored(v.g) }, spots: [] }));
@@ -1157,7 +1226,8 @@ export function buildWorldPlus(engine, options = {}) {
   const buildStage4TreesAndGrass = () => {
     const leafClusterTex = engine.oliveClusterTex || createOliveFoliageClusterTexture();
     const canopyMat = windMat(new THREE.MeshStandardMaterial({
-      map: leafClusterTex, alphaTest: 0.34, side: THREE.DoubleSide, roughness: 0.74, metalness: 0.0, envMapIntensity: 0.55
+      map: leafClusterTex, color: 0xC6D8AE, emissive: new THREE.Color(0x283816), emissiveIntensity: 0.14,
+      alphaTest: 0.32, side: THREE.DoubleSide, roughness: 0.72, metalness: 0.0, envMapIntensity: 0.52
     }), shared, 0.14, 1.45, 5.5);
     const barkMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 });
 

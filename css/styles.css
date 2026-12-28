@@ -576,6 +576,16 @@ body.clean-hud #restore-hud-btn { display: inline-flex; }
 #time-arc-svg text[data-t] { cursor: pointer; }
 #arc-knob { cursor: grab; filter: drop-shadow(0 0 8px rgba(239, 200, 158, 0.85)); }
 
+/* Mobile Safari & touch ergonomics: zero 300ms tap delay + silky momentum scrolling */
+button, a, .hud-btn, .room-tab, .walk-key {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.interior-rooms-bar,
+#interior-hud .appliances,
+#interior-hud .view-tools {
+  -webkit-overflow-scrolling: touch;
+}
 /* 2D Interactive Mini-Floorplan Radar */
 #mini-radar {
   position: absolute;

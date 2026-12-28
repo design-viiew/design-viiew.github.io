@@ -69,6 +69,7 @@ import {
     kitchen:   { title: 'INTERACTIVE 3D KITCHEN', location: 'FRIDGE • OVENS • FAUCET • CABINETS', src: 'assets/corona-kitchen-open.webp' },
     terrace:   { title: 'WALKABLE SKY TERRACE', location: 'DUBAI HILLS LOGGIA', src: 'assets/terrace.webp' },
     spa:       { title: 'MONOLITHIC 3D SPA', location: 'DUAL FAUCETS & RAIN SHOWER', src: 'assets/spa.webp' },
+    bedroom:   { title: 'MASTER BEDROOM SUITE', location: 'CORNER SKYLINE & KING BED', src: 'assets/reception.webp' },
     cinema:    { title: 'WALKABLE 4K CINEMA', location: 'TWILIGHT SKYLINE VIEW', src: 'assets/cinema.webp' }
   };
 
@@ -533,6 +534,16 @@ import {
       seat.textContent = iEng?.seated ? 'Stand up' : 'Sit on sofa';
       seat.classList.toggle('active', !!iEng?.seated);
     }
+    const bedBtn = document.getElementById('ctrl-bed');
+    if (bedBtn) {
+      bedBtn.textContent = iEng?.inBed ? 'Get up' : 'Bed';
+      bedBtn.classList.toggle('active', !!iEng?.inBed);
+    }
+    const sleepBtn = document.getElementById('ctrl-sleep');
+    if (sleepBtn) {
+      sleepBtn.textContent = iEng?.sleeping ? 'Wake up' : 'Sleep';
+      sleepBtn.classList.toggle('cyan-active', !!iEng?.sleeping);
+    }
     document.getElementById('ctrl-tv')?.classList.toggle('active', !!iEng?.tvOn);
     document.getElementById('ctrl-lights')?.classList.toggle('active', iEng ? iEng.mainLightsOn : true);
     document.getElementById('ctrl-led')?.classList.toggle('active', iEng ? iEng.coveLedsOn : true);
@@ -842,6 +853,16 @@ import {
     if (state.room !== 'reception') enterWalkableInterior('reception', state.activeFloor);
     getInterior3D().toggleSeat();
   };
+  document.getElementById('ctrl-bed')?.addEventListener('click', () => {
+    ensure3DWalk();
+    if (state.room !== 'bedroom') enterWalkableInterior('bedroom', state.activeFloor);
+    getInterior3D().toggleBed();
+  });
+  document.getElementById('ctrl-sleep')?.addEventListener('click', () => {
+    ensure3DWalk();
+    if (state.room !== 'bedroom') enterWalkableInterior('bedroom', state.activeFloor);
+    getInterior3D().toggleSleep();
+  });
   document.getElementById('ctrl-tv').onclick = () => {
     ensure3DWalk();
     if (state.room !== 'reception') enterWalkableInterior('reception', state.activeFloor);

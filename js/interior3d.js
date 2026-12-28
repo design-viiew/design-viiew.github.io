@@ -404,6 +404,7 @@ export class WalkablePenthouseEngine {
     this.sunLight.shadow.camera.bottom = -8.5;
     this.sunLight.shadow.bias = -0.00018;
     this.sunLight.shadow.normalBias = 0.011;
+    this.sunLight.shadow.radius = 2.6;
     this.scene.add(this.sunLight);
 
     // Cool sky window bounce from panoramic -Z glazing (authentic warm-sun vs cool-sky Corona depth!)
@@ -513,9 +514,9 @@ export class WalkablePenthouseEngine {
         color: 0xDFCEBA,
         roughness: 0.52,
         metalness: 0.01,
-        clearcoat: 0.16,
-        clearcoatRoughness: 0.42,
-        envMapIntensity: 0.76
+        clearcoat: 0.22,
+        clearcoatRoughness: 0.36,
+        envMapIntensity: 0.88
       }),
       travertine: new THREE.MeshPhysicalMaterial({
         map: this.travTex,
@@ -545,9 +546,9 @@ export class WalkablePenthouseEngine {
         normalScale: new THREE.Vector2(0.72, 0.72),
         color: 0xE4D8C6,
         roughness: 0.54,
-        clearcoat: 0.10,
-        clearcoatRoughness: 0.44,
-        envMapIntensity: 0.78
+        clearcoat: 0.18,
+        clearcoatRoughness: 0.36,
+        envMapIntensity: 0.90
       }),
       flutedOak: new THREE.MeshPhysicalMaterial({
         map: this.oakMillworkTex,
@@ -2751,11 +2752,18 @@ export class WalkablePenthouseEngine {
     frame.castShadow = frame.receiveShadow = true;
     bedGroup.add(frame);
 
-    // Tall Sculpted Channel-Tufted Upholstered Headboard (3.12m wide across bed + soft wing curves)
+    // Tall Sculpted Channel-Tufted Upholstered Headboard (3.26m wide across bed) + Warm Backlit Grazing LED Halo
     const hb = new THREE.Mesh(makeRoundedSlabGeo(3.26, 0.20, 1.32, 0.08, 0.04), this.mats.boucleCream);
     hb.position.set(0, 0.04, 1.28);
     hb.castShadow = hb.receiveShadow = true;
     bedGroup.add(hb);
+    this.bedHeadboardLedMat = this._makeCoveMat(1.65);
+    const hbHaloTop = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.028, 0.04), this.bedHeadboardLedMat);
+    hbHaloTop.position.set(0, 1.385, 1.39);
+    const hbHaloL = new THREE.Mesh(new THREE.BoxGeometry(0.028, 1.24, 0.04), this.bedHeadboardLedMat);
+    hbHaloL.position.set(-1.655, 0.74, 1.39);
+    const hbHaloR = hbHaloL.clone(); hbHaloR.position.x = 1.655;
+    bedGroup.add(hbHaloTop, hbHaloL, hbHaloR);
     // Subtle vertical tufting ridges on headboard
     for (let t = -3; t <= 3; t++) {
       const panel = new THREE.Mesh(makeRoundedSlabGeo(0.41, 0.09, 1.12, 0.04, 0.02), this.mats.sandPillow);
@@ -2863,7 +2871,39 @@ export class WalkablePenthouseEngine {
     const bVase = new THREE.Mesh(new THREE.LatheGeometry(bVasePts, 24), this.mats.ceramicVase);
     bVase.position.set(8.84, 0.80, 7.28);
     bVase.castShadow = true;
-    this.scene.add(consoleTop, consoleBase, bVase);
+    // Travertine valet tray + amber crystal carafe & tumbler
+    const tray = new THREE.Mesh(makeRoundedSlabGeo(0.28, 0.42, 0.025, 0.02, 0.008), this.mats.travertine);
+    tray.position.set(8.84, 0.80, 7.78);
+    tray.castShadow = tray.receiveShadow = true;
+    const amberGlass = new THREE.MeshPhysicalMaterial({
+      color: 0xD28E46, roughness: 0.08, metalness: 0.02, clearcoat: 1.0, transparent: true, opacity: 0.74, envMapIntensity: 1.6
+    });
+    const carafe = new THREE.Mesh(new THREE.LatheGeometry([
+      new THREE.Vector2(0.01, 0), new THREE.Vector2(0.048, 0), new THREE.Vector2(0.056, 0.08),
+      new THREE.Vector2(0.026, 0.16), new THREE.Vector2(0.032, 0.21), new THREE.Vector2(0.026, 0.21)
+    ], 20), amberGlass);
+    carafe.position.set(8.84, 0.825, 7.72);
+    const tumbler = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.026, 0.078, 16), amberGlass);
+    tumbler.position.set(8.86, 0.864, 7.86);
+    // Gallery-framed monochrome architectural relief artwork centered above console
+    const artC = document.createElement('canvas');
+    artC.width = 256; artC.height = 320;
+    const ac = artC.getContext('2d');
+    ac.fillStyle = '#EFE9DF'; ac.fillRect(0, 0, 256, 320);
+    ac.fillStyle = '#E1D6C6'; ac.fillRect(28, 30, 200, 260);
+    ac.fillStyle = '#C9BBA7';
+    ac.beginPath(); ac.arc(128, 160, 68, Math.PI, 0); ac.lineTo(196, 262); ac.lineTo(60, 262); ac.closePath(); ac.fill();
+    ac.strokeStyle = '#9C8D79'; ac.lineWidth = 3;
+    for (let k = 0; k < 5; k++) { ac.beginPath(); ac.moveTo(76 + k * 26, 174); ac.lineTo(76 + k * 26, 256); ac.stroke(); }
+    ac.fillStyle = '#D8CCB9'; ac.beginPath(); ac.arc(128, 120, 34, 0, Math.PI * 2); ac.fill();
+    const artTex = new THREE.CanvasTexture(artC);
+    artTex.colorSpace = THREE.SRGBColorSpace;
+    const artFrame = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.18, 0.94), this.mats.brushedBrass);
+    artFrame.position.set(8.52, 1.72, 7.55);
+    const artFace = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 1.10), new THREE.MeshStandardMaterial({ map: artTex, roughness: 0.88 }));
+    artFace.rotation.y = Math.PI / 2;
+    artFace.position.set(8.545, 1.72, 7.55);
+    this.scene.add(consoleTop, consoleBase, bVase, tray, carafe, tumbler, artFrame, artFace);
     this.colliders.push({ minX: 8.55, maxX: 9.15, minZ: 6.72, maxZ: 8.38 });
 
     // Overhead gentle warm suite chandelier fill
@@ -2915,6 +2955,9 @@ export class WalkablePenthouseEngine {
     if (this.bedUnderLedMat) {
       this.bedUnderLedMat.color.copy(new THREE.Color(0xFFD591)).multiplyScalar(sleepOn ? 0.25 : 1.1);
     }
+    if (this.bedHeadboardLedMat) {
+      this.bedHeadboardLedMat.color.copy(new THREE.Color(0xFFCF8A)).multiplyScalar(sleepOn ? 0.14 : 1.45);
+    }
     // Calm midnight-sanctuary tone when Sleep mode is active
     this.renderer.toneMappingExposure = sleepOn ? 0.56 : (this.timeNorm > 0.76 ? 0.98 : 0.90);
     if (this.oceanCycloMat) {
@@ -2965,6 +3008,8 @@ export class WalkablePenthouseEngine {
     this.cinemaCtx = this.cinemaCanvas.getContext('2d');
     this.cinemaTex = new THREE.CanvasTexture(this.cinemaCanvas);
     this.cinemaTex.colorSpace = THREE.SRGBColorSpace;
+    this.cinemaTex.generateMipmaps = false;
+    this.cinemaTex.minFilter = THREE.LinearFilter;
     this._drawCinemaFrame(0);
 
     const screenBezel = new THREE.Mesh(new THREE.BoxGeometry(3.75, 2.15, 0.08), this.mats.darkBronze);
@@ -3104,115 +3149,73 @@ export class WalkablePenthouseEngine {
       return;
     }
 
-    // Photoreal-inspired Twilight Dubai Skyline, Moving Cumulus Clouds & Reflecting Lake Film Loop
-    const g = ctx.createLinearGradient(0, 0, 0, 200);
-    g.addColorStop(0.00, '#071128');
-    g.addColorStop(0.32, '#1A2D54');
-    g.addColorStop(0.62, '#6A4C63');
-    g.addColorStop(0.84, '#D97B3A');
-    g.addColorStop(1.00, '#FFD88A');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 512, 200);
-
-    // Subtle twilight stars in upper sapphire sky
-    for (let i = 0; i < 24; i++) {
-      const px = ((i * 73.1 + 19) % 512);
-      const py = ((i * 29.7 + 7) % 86);
-      const tw = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 1.4 + i * 2.1));
-      ctx.fillStyle = `rgba(220,236,255,${tw.toFixed(2)})`;
-      ctx.fillRect(px, py, i % 5 === 0 ? 1.8 : 1.1, i % 5 === 0 ? 1.8 : 1.1);
+    // Photorealistic Twilight Dubai Film Loop using cached real photography (Ken Burns pan, golden glint & Dolby Vision letterbox!)
+    if (!this._filmPanoImg) {
+      this._filmPanoImg = new Image();
+      this._filmPanoImg.crossOrigin = 'anonymous';
+      this._filmPanoImg.onload = () => {
+        this._filmPanoReady = true;
+        if (this.tvOn) this._drawCinemaFrame(performance.now() * 0.001, true);
+        if (this.cinemaPlaying) this._drawCinemaFrame(performance.now() * 0.001, false);
+      };
+      this._filmPanoImg.src = 'assets/dubai-hills-dusk-pano.webp';
     }
 
-    // Softly glowing low golden sun halo drifting subtly behind skyline
-    const sx = 248 + Math.sin(t * 0.16) * 28;
-    const sy = 162 + Math.cos(t * 0.12) * 5;
-    const sg = ctx.createRadialGradient(sx, sy, 4, sx, sy, 132);
-    sg.addColorStop(0.00, 'rgba(255,250,224,0.95)');
-    sg.addColorStop(0.20, 'rgba(255,196,102,0.68)');
-    sg.addColorStop(0.55, 'rgba(218,112,62,0.22)');
-    sg.addColorStop(1.00, 'rgba(218,112,62,0)');
-    ctx.fillStyle = sg;
-    ctx.fillRect(0, 0, 512, 200);
+    if (this._filmPanoReady && this._filmPanoImg.naturalWidth > 0) {
+      const iw = this._filmPanoImg.naturalWidth;
+      const ih = this._filmPanoImg.naturalHeight;
+      // Gentle Ken Burns architectural film pan + slow zoom
+      const zoom = 1.10 + Math.sin(t * 0.11) * 0.05;
+      const sw = iw / zoom;
+      const sh = Math.min(ih, sw * (288 / 512));
+      const panU = 0.5 + Math.sin(t * 0.08 + (tv ? 0.6 : 0.0)) * 0.42;
+      const sx = Math.max(0, Math.min(iw - sw, panU * (iw - sw)));
+      const sy = Math.max(0, Math.min(ih - sh, (ih - sh) * 0.48));
+      ctx.drawImage(this._filmPanoImg, sx, sy, sw, sh, 0, 0, 512, 288);
 
-    // Drifting sunlit twilight cloud bands
-    ctx.fillStyle = 'rgba(255,212,168,0.16)';
-    for (let c = 0; c < 5; c++) {
-      const cx = ((c * 132 + t * (4 + c * 1.4)) % 680) - 84;
-      const cy = 54 + c * 19;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, 58 + (c % 2) * 24, 9 + (c % 3) * 3, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
+      // Subtle living warm-golden atmospheric sunset sheen & slow drifting haze veil
+      const lx = 256 + Math.sin(t * 0.14) * 140;
+      const ly = 112 + Math.cos(t * 0.10) * 18;
+      const lg = ctx.createRadialGradient(lx, ly, 8, lx, ly, 210);
+      lg.addColorStop(0.00, 'rgba(255,214,138,0.20)');
+      lg.addColorStop(0.45, 'rgba(255,152,72,0.08)');
+      lg.addColorStop(1.00, 'rgba(18,24,42,0.0)');
+      ctx.fillStyle = lg;
+      ctx.fillRect(0, 0, 512, 288);
 
-    // Detailed silhouetted Dubai skyline + Burj Khalifa spire (mirrored into lake below!)
-    const drawSkyline = (baseY, flip) => {
-      const dir = flip ? 1 : -1;
-      ctx.fillStyle = flip ? 'rgba(18,16,28,0.72)' : '#121320';
-      // Horizon towers
-      const towers = [
-        [24, 18, 42], [46, 14, 58], [68, 22, 34], [102, 16, 66], [128, 20, 46], [156, 15, 74],
-        [182, 24, 38], [216, 14, 62], [298, 16, 56], [326, 22, 40], [356, 15, 78], [384, 19, 52],
-        [414, 24, 36], [448, 16, 64], [476, 20, 48]
-      ];
-      towers.forEach(([x, w, h], idx) => {
-        ctx.fillRect(x, flip ? baseY : baseY - h, w, h);
-        // Subtle twinkling warm apartment windows
-        if (!flip) {
-          ctx.fillStyle = 'rgba(255,214,148,0.52)';
-          for (let wy = 6; wy < h - 4; wy += 7) {
-            if (((idx * 7 + wy) % 3) !== 0) {
-              ctx.fillRect(x + 3 + ((wy + idx) % 6), baseY - wy, 2.2, 1.8);
-              if (w > 16) ctx.fillRect(x + w - 7, baseY - wy, 2.0, 1.8);
-            }
-          }
-          ctx.fillStyle = '#121320';
-        }
-      });
-      // Centerpiece Burj Khalifa stepped spire
-      const bx = 256;
-      [
-        [34, 16], [26, 30], [19, 44], [13, 58], [8, 72], [4, 86], [1.6, 108]
-      ].forEach(([tw, th]) => {
-        ctx.fillRect(bx - tw * 0.5, flip ? baseY : baseY - th, tw, th);
-      });
-      if (!flip) {
-        const blink = 0.4 + 0.6 * Math.sin(t * 3.2);
-        ctx.fillStyle = `rgba(255,84,64,${blink.toFixed(2)})`;
-        ctx.beginPath(); ctx.arc(bx, baseY - 109, 2.1, 0, Math.PI * 2); ctx.fill();
+      // Subtle living city shimmer specks along horizon line
+      for (let i = 0; i < 18; i++) {
+        const px = ((i * 31.7 + t * 1.6) % 490) + 11;
+        const py = 152 + ((i * 19.3) % 36);
+        const tw = 0.18 + 0.35 * (0.5 + 0.5 * Math.sin(t * 2.2 + i * 1.9));
+        ctx.fillStyle = `rgba(255,228,176,${tw.toFixed(2)})`;
+        ctx.fillRect(px, py, 2.0, 1.4);
       }
-      void dir;
-    };
-    drawSkyline(196, false);
 
-    // Rippling Twilight Water Reflection (y = 196..288)
-    const wg = ctx.createLinearGradient(0, 196, 0, 288);
-    wg.addColorStop(0.00, '#3C3248');
-    wg.addColorStop(0.35, '#1D253B');
-    wg.addColorStop(1.00, '#090D18');
-    ctx.fillStyle = wg;
-    ctx.fillRect(0, 196, 512, 92);
-    drawSkyline(196, true);
-
-    // Animated golden sun reflection path shimmering across lake ripples
-    for (let ry = 0; ry < 26; ry++) {
-      const y = 198 + ry * 3.5;
-      const spread = 14 + ry * 3.6;
-      const shift = Math.sin(t * 2.4 + ry * 0.9) * (3 + ry * 0.35);
-      const alpha = Math.max(0.04, 0.56 - ry * 0.018);
-      ctx.fillStyle = `rgba(255,208,128,${alpha.toFixed(3)})`;
-      ctx.fillRect(sx - spread * 0.5 + shift, y, spread, 1.8);
+      // Filmic OLED vignette + razor-thin anamorphic letterbox bars
+      const vg = ctx.createRadialGradient(256, 144, 110, 256, 144, 310);
+      vg.addColorStop(0.0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1.0, 'rgba(6,8,14,0.48)');
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, 512, 288);
+      ctx.fillStyle = '#07080C';
+      ctx.fillRect(0, 0, 512, 13);
+      ctx.fillRect(0, 275, 512, 13);
+      (tv ? this.tvTex : this.cinemaTex).needsUpdate = true;
+      return;
     }
 
-    // Gentle foreground palm silhouettes framing corners + subtle filmic letterbox & vignette
-    ctx.fillStyle = 'rgba(10,12,18,0.88)';
-    const sway = Math.sin(t * 0.7) * 4;
-    ctx.fillRect(0, 0, 512, 12);
-    ctx.fillRect(0, 276, 512, 12);
-    ctx.beginPath();
-    ctx.moveTo(0, 276);
-    ctx.quadraticCurveTo(22 + sway, 224, 52 + sway, 210);
-    ctx.quadraticCurveTo(24 + sway, 240, 14, 276);
-    ctx.fill();
+    // Immediate crisp fallback gradient while photograph finishes decoding
+    const g = ctx.createLinearGradient(0, 0, 0, 288);
+    g.addColorStop(0.00, '#0B1630');
+    g.addColorStop(0.45, '#59425A');
+    g.addColorStop(0.75, '#C9783E');
+    g.addColorStop(1.00, '#121826');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 512, 288);
+    ctx.fillStyle = '#07080C';
+    ctx.fillRect(0, 0, 512, 13);
+    ctx.fillRect(0, 275, 512, 13);
     (tv ? this.tvTex : this.cinemaTex).needsUpdate = true;
   }
 
@@ -3233,12 +3236,14 @@ export class WalkablePenthouseEngine {
     });
     const beamGeo = new THREE.PlaneGeometry(2.6, 5.2);
     [
-      { x: -2.4, y: 1.65, z: -1.45, rx: 0.58, ry: 0.22, rz: -0.26 },
-      { x: 4.8,  y: 1.65, z: -1.35, rx: 0.56, ry: -0.18, rz: -0.22 }
+      { x: -2.4,  y: 1.65, z: -1.45, rx: 0.58, ry: 0.22,  rz: -0.26 },
+      { x: -2.08, y: 1.88, z: -0.62, rx: 0.36, ry: 0.14,  rz: -0.14, sx: 1.18, sy: 0.92 },
+      { x: 4.8,   y: 1.65, z: -1.35, rx: 0.56, ry: -0.18, rz: -0.22 }
     ].forEach((b) => {
       const m = new THREE.Mesh(beamGeo, this.intSunShaftMat);
       m.position.set(b.x, b.y, b.z);
       m.rotation.set(b.rx, b.ry, b.rz);
+      if (b.sx) m.scale.set(b.sx, b.sy || 1, 1);
       m.renderOrder = 4;
       this.scene.add(m);
     });
@@ -3613,7 +3618,7 @@ export class WalkablePenthouseEngine {
       ) {
         this.pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         this.pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-        this._updateHoverRaycast();
+        this._hoverDirty = true;
       }
     });
 
@@ -3692,9 +3697,7 @@ export class WalkablePenthouseEngine {
     this.pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
 
-    const allInteractMeshes = [];
-    this.interactables.forEach((it) => allInteractMeshes.push(...it.meshes));
-    const hits = this.raycaster.intersectObjects(allInteractMeshes, false);
+    const hits = this.raycaster.intersectObjects(this._allInteractMeshes, false);
 
     if (hits.length > 0 && hits[0].distance < 11.5) {
       const id = hits[0].object.userData.interactId;
@@ -3854,6 +3857,11 @@ export class WalkablePenthouseEngine {
       this.camera.position.copy(this.pos);
       this.camera.rotation.y = this.yaw;
       this.camera.rotation.x = this.pitch;
+    }
+
+    if (this._hoverDirty && !this.dollhouseMode) {
+      this._hoverDirty = false;
+      this._updateHoverRaycast();
     }
 
     // 2. Check Closest Walk-By Proximity Interactable (zero GC allocations per frame!)
@@ -4103,7 +4111,10 @@ export class WalkablePenthouseEngine {
       this.lastTVFrame = elapsed;
     }
     if (this.cinemaPlaying) {
-      this._drawCinemaFrame(elapsed);
+      if (elapsed - (this.lastCinemaFrame || 0) >= 1 / 24) {
+        this._drawCinemaFrame(elapsed);
+        this.lastCinemaFrame = elapsed;
+      }
       this.cinemaBounceLight.intensity = 1.65 + Math.sin(elapsed * 2.2) * 0.25;
     } else {
       this.cinemaBounceLight.intensity = 0;

@@ -2869,7 +2869,7 @@ export class ParametricTowerEngine {
         this.targetPolar = Math.max(0.45, Math.min(1.52, this.targetPolar - dy * 0.0042));
         if (this.callbacks.onManualOrbit) this.callbacks.onManualOrbit();
       } else {
-        this._raycastFloor(e.clientX, e.clientY);
+        this._pendingHover = { x: e.clientX, y: e.clientY };
       }
     });
 
@@ -2891,6 +2891,7 @@ export class ParametricTowerEngine {
     }, { passive: false });
 
     el.addEventListener('pointerleave', () => {
+      this._pendingHover = null;
       if (!dragging && this.hoveredFloor !== null) {
         this.hoveredFloor = null;
         this.container.classList.remove('floor-hover');
@@ -3134,6 +3135,12 @@ export class ParametricTowerEngine {
       this.beacons[i].color.setRGB(bp, 0.15 * bp, 0.10 * bp);
     }
 
+    if (this._pendingHover) {
+      const ph = this._pendingHover;
+      this._pendingHover = null;
+      this._raycastFloor(ph.x, ph.y);
+    }
+
     const camDirX = Math.cos(this.azimuth);
     const camDirZ = Math.sin(this.azimuth);
 
@@ -3143,21 +3150,25 @@ export class ParametricTowerEngine {
       const isSel = !this.hoveredFloor && this.selectedFloor === rec.fl;
 
       const targetPull = isHov ? 0.68 : (isSel ? 0.16 : 0);
-      rec.pullOffset += (targetPull - rec.pullOffset) * (1 - Math.exp(-dt * 11));
-      const dx = camDirX * rec.pullOffset;
-      const dz = camDirZ * rec.pullOffset;
-      rec.group.position.x = dx;
-      rec.group.position.z = dz;
+      const pulling = Math.abs(rec.pullOffset - targetPull) > 0.0005 || Math.abs(rec.pullOffset - rec.prevPull) > 0.0008;
+      if (pulling) {
+        rec.pullOffset += (targetPull - rec.pullOffset) * (1 - Math.exp(-dt * 11));
+        if (Math.abs(rec.pullOffset - targetPull) <= 0.0005) rec.pullOffset = targetPull;
+        const dx = camDirX * rec.pullOffset;
+        const dz = camDirZ * rec.pullOffset;
+        rec.group.position.x = dx;
+        rec.group.position.z = dz;
 
-      // Sync batched cross-floor instanced mullions/railings ONLY for the 1 actively moving floor!
-      if (Math.abs(rec.pullOffset - rec.prevPull) > 0.0008) {
-        rec.prevPull = rec.pullOffset;
-        this._offsetInstancedRange(this._instSoffits, [rec.soffitIdx, rec.soffitIdx + 1], dx, dz);
-        this._offsetInstancedRange(this._instRails, rec.railRange, dx, dz);
-        this._offsetInstancedRange(this._instHandrails, rec.railRange, dx, dz);
-        this._offsetInstancedRange(this._instMullions, rec.mulRange, dx, dz);
-        this._offsetInstancedRange(this._instPilasters, rec.pilRange, dx, dz);
-        this._offsetInstancedRange(this._instFineMullions, rec.fineRange, dx, dz);
+        // Sync batched cross-floor instanced mullions/railings ONLY for the 1 actively moving floor!
+        if (Math.abs(rec.pullOffset - rec.prevPull) > 0.0008 || (rec.pullOffset === 0 && rec.prevPull !== 0)) {
+          rec.prevPull = rec.pullOffset;
+          this._offsetInstancedRange(this._instSoffits, [rec.soffitIdx, rec.soffitIdx + 1], dx, dz);
+          this._offsetInstancedRange(this._instRails, rec.railRange, dx, dz);
+          this._offsetInstancedRange(this._instHandrails, rec.railRange, dx, dz);
+          this._offsetInstancedRange(this._instMullions, rec.mulRange, dx, dz);
+          this._offsetInstancedRange(this._instPilasters, rec.pilRange, dx, dz);
+          this._offsetInstancedRange(this._instFineMullions, rec.fineRange, dx, dz);
+        }
       }
 
       if (this.archMode !== 'xray') {

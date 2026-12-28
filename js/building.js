@@ -275,7 +275,6 @@ function draw(now) {
     if (tRaw >= 1) {
       flyDownActive = false;
       engine.setCloudDiveProgress(1.0);
-      if (visible && !navigator.connection?.saveData) setTimeout(warmResidence, 250);
     }
   } else if (!reduced && engine.hoveredFloor === null && !window.DV_TOWER_LOCKED) {
     smoothPtrX += (ptrX - smoothPtrX) * 0.05;
@@ -435,11 +434,15 @@ try {
   };
   resumeTower = syncPlayback;
   const prefetch = () => {
-    if (!visible || navigator.connection?.saveData) return;
-    if (flyDownActive) { setTimeout(prefetch, 600); return; }
+    if (!visible || flyDownActive || navigator.connection?.saveData) return;
     warmResidence();
   };
-  if (!location.hash || location.hash === '#home') setTimeout(prefetch, 900);
+  // Build the second WebGL scene only when the visitor intends to enter it.
+  for (const button of [get('visit'), get('walk-now')]) {
+    button?.addEventListener('pointerenter', prefetch, { passive: true });
+    button?.addEventListener('touchstart', prefetch, { passive: true });
+    button?.addEventListener('focus', prefetch);
+  }
   const observer = new IntersectionObserver(([entry]) => {
     inView = entry.isIntersecting;
     syncPlayback();

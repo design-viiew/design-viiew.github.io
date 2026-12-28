@@ -18,3 +18,12 @@
 - [x] T013 Reproduce and repair tower, navigation, touch and quote errors. Record desktop and touch results in browser-regression.md.
 - [x] T014 Open directly into the live tower, prepare the apartment during exploration, and verify the garden, walk, seating and media controls on desktop and touch layouts.
 - [x] T015 Fix 1024px PBR Sobel stride bug, upgrade spa planar/cube mirror reflection with live lighting refresh, elevate sky-garden dappled foliage, fireplace, upholstery, volumetric cloud-canyon dive, hero framing, skyline/lake realism, mobile/desktop HUD spacing, and post-dive background prewarm; verify cold performance, 3-viewport functional regression, and live GitHub Pages deployment.
+
+## Performance defect repair — preserve visual quality
+- [x] T016 Replace automatic hidden residence construction with entry-intent preparation.
+- [x] T017 Suspend tour frames while paused/hidden and remove automatic resolution degradation.
+- [x] T018 Reuse cached media without blocking on the network and avoid speculative media downloads during service-worker installation.
+- [x] T019 Review the patch and document limits; no runtime tests unless requested.
+- [x] T020 Batch tower & interior hover raycasting to once per frame, skip idle floor/InstancedMesh matrix updates, freeze static InstancedMesh world transforms, throttle Cinema canvas to 24fps without GPU mipmap regeneration, and fix `sw.js` response clone race.
+- [x] T021 Add `touchstart` mobile entry-intent prewarm and verify entry-intent residence isolation plus desktop/mobile portrait/landscape visual regression.
+- [x] T022 Upgrade photorealism without quality loss: photographic Dubai twilight TV/Cinema film loop, Corona shadow penumbra radius, diagonal skylight oculus sun shaft, calibrated oak/travertine floor clearcoat pools, backlit headboard LED halo & gallery console relief art.

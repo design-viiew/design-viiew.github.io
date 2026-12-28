@@ -1592,10 +1592,12 @@ export function buildWorldPlus(engine, options = {}) {
       }
       try {
         stages[idx++]();
-        // Compute tight bounding spheres on newly added static InstancedMeshes so WebGL frustum culling works at 100% accuracy!
+        // Compute tight bounding spheres & freeze world transforms on InstancedMeshes (dynamic cars/peds animate instanceMatrix, not mesh transform!)
         world.traverse((obj) => {
-          if (obj.isInstancedMesh && obj.frustumCulled && !obj.userData._bsComputed) {
-            obj.computeBoundingSphere();
+          if (obj.isInstancedMesh && !obj.userData._bsComputed) {
+            if (obj.frustumCulled) obj.computeBoundingSphere();
+            obj.updateMatrix();
+            obj.matrixAutoUpdate = false;
             obj.userData._bsComputed = true;
           }
         });
@@ -1609,6 +1611,14 @@ export function buildWorldPlus(engine, options = {}) {
     requestAnimationFrame(step);
   } else {
     stages.forEach(fn => fn());
+    world.traverse((obj) => {
+      if (obj.isInstancedMesh && !obj.userData._bsComputed) {
+        if (obj.frustumCulled) obj.computeBoundingSphere();
+        obj.updateMatrix();
+        obj.matrixAutoUpdate = false;
+        obj.userData._bsComputed = true;
+      }
+    });
     setTime(engine.timeNorm);
     if (engine.requestShadowUpdate) engine.requestShadowUpdate();
   }

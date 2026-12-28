@@ -353,35 +353,7 @@
     if (e.key === '?' && !/input|textarea/i.test(e.target.tagName)) help.open ? help.close() : help.showModal();
   });
 
-  // ---- 7. Adaptive Quality FPS Guard (Syncs EffectComposer, MSAA target & VFB resolution cleanly!)
-  let last = performance.now(), acc = 0, frames = 0, ratio = null, lowStreak = 0, highStreak = 0;
-  const activeEngine = () => {
-    const v = window.DV;
-    if (!v || !v.state) return null;
-    return v.state.mode === 'interior' ? v.interior3D : v.tower3D;
-  };
-  const applyRatio = r => {
-    ratio = r;
-    const eng = activeEngine();
-    if (eng && eng.setAdaptiveDpr) eng.setAdaptiveDpr(r);
-  };
-  const tick = now => {
-    acc += now - last; last = now; frames++;
-    if (acc >= 1600) {
-      const eng = activeEngine();
-      if (eng && eng.qualityMode !== 'smooth') {
-        const fps = frames * 1000 / acc;
-        const maxR = Math.min(devicePixelRatio || 1, 1.5);
-        if (ratio === null) ratio = eng.dpr || maxR;
-        if (fps < 30 && ratio > 0.8) { lowStreak++; highStreak = 0; if (lowStreak >= 2) { applyRatio(Math.max(0.8, +(ratio - 0.2).toFixed(2))); lowStreak = 0; } }
-        else if (fps > 55 && ratio < maxR) { highStreak++; lowStreak = 0; if (highStreak >= 3) { applyRatio(Math.min(maxR, +(ratio + 0.2).toFixed(2))); highStreak = 0; } }
-        else { lowStreak = 0; highStreak = 0; }
-      }
-      acc = 0; frames = 0;
-    }
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
+  // Quality stays at the explicitly selected setting; never lower DPR based on FPS.
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

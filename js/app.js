@@ -18,6 +18,19 @@ import {
   'use strict';
   const embedded = window.frameElement?.id === 'residence';
   let paused = false;
+  let animationFrame = null;
+  let animationReady = false;
+  function syncAnimation() {
+    if (animationFrame !== null) cancelAnimationFrame(animationFrame);
+    animationFrame = null;
+    if (!animationReady || paused || document.hidden) return;
+    lastTime = performance.now();
+    animationFrame = requestAnimationFrame(animate);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && interior3D) interior3D.stopWalking();
+    syncAnimation();
+  });
   function leaveResidence() {
     window.parent.dispatchEvent(new Event('dv:return-outside'));
   }
@@ -593,8 +606,9 @@ import {
   }
 
   function animate(now) {
-    requestAnimationFrame(animate);
-    if (paused) { lastTime = now; return; }
+    animationFrame = null;
+    if (paused || document.hidden) { lastTime = now; return; }
+    animationFrame = requestAnimationFrame(animate);
     const frameSeconds = Math.max(0, (now - lastTime) / 1000);
     const dt = Math.min(frameSeconds, 0.05);
     lastTime = now;
@@ -997,6 +1011,7 @@ import {
     const el = document.getElementById(id);
     el?.addEventListener('pointerenter', prewarmInterior, { once: true, passive: true });
     el?.addEventListener('touchstart', prewarmInterior, { once: true, passive: true });
+    el?.addEventListener('focus', prewarmInterior, { once: true });
   });
   document.getElementById('btn-step-inside')?.addEventListener('click', () => diveIntoFloor(state.activeFloor, 'reception'));
   document.getElementById('btn-jump-spa')?.addEventListener('click', () => diveIntoFloor(28, 'kitchen'));
@@ -1067,11 +1082,11 @@ import {
 
   let prewarmScheduled = false;
   function prewarmInterior() {
-    if (interior3D || prewarmScheduled || state.mode !== 'exterior') return;
+    if (interior3D || prewarmScheduled || paused || document.hidden || navigator.connection?.saveData || state.mode !== 'exterior') return;
     prewarmScheduled = true;
     const run = () => {
       prewarmScheduled = false;
-      if (!interior3D && state.mode === 'exterior') {
+      if (!interior3D && !paused && !document.hidden && state.mode === 'exterior') {
         try { prepareScene(getInterior3D()).catch(console.warn); } catch (error) { console.warn(error); }
       }
     };
@@ -1132,6 +1147,7 @@ import {
   window.DV = {
     pauseVisit(value) {
       paused = value;
+      syncAnimation();
       if (!value && interior3D && !state.hasVisited) {
         interior3D.seenGarden = false;
         state.hasVisited = true;
@@ -1171,9 +1187,9 @@ import {
     updatePreloader(0.85);
     requestAnimationFrame((now) => {
       lastTime = now;
+      animationReady = true;
       animate(now);
       updatePreloader(1);
-      if (!embedded && !navigator.connection?.saveData) setTimeout(prewarmInterior, 3800);
       if (embedded) {
         setTimeout(() => {
           window.DV.pauseVisit(true);

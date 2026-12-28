@@ -53,6 +53,9 @@ function warmResidence() {
   params.set('embedded', '1');
   residence = document.createElement('iframe');
   residence.id = 'residence';
+  // Keep the compositor surface allocated while the first WebGL frames warm.
+  residence.style.transition = 'none';
+  residence.style.opacity = '.001';
   residence.title = 'Central Park Tower · Walkable apartment';
   residence.allowFullscreen = true;
   residence.inert = true;
@@ -106,7 +109,7 @@ function begin(n, restoring = false) {
     if (flight !== f || f.failed) return;
     clearTimeout(f.timer);
     f.visit = residence.contentWindow.DV;
-    residence.style.transition = 'none';
+    residence.style.opacity = '0';
     if (!residence.dataset.bound) {
       bindTravel(residence.contentWindow, true);
       residence.dataset.bound = '1';
@@ -121,7 +124,7 @@ function openRoom(f) {
   const win = residence.contentWindow;
   win.dispatchEvent(new CustomEvent('dv:quality-change', {detail:engine.qualityMode}));
   win.dispatchEvent(new CustomEvent('dv:scope', {detail:projectParams().toString()}));
-  f.visit.setTimeOfDay(engine.timeNorm);
+  if (f.visit.state.timeNorm !== engine.timeNorm) f.visit.setTimeOfDay(engine.timeNorm);
   f.visit.enterWalkableInterior('reception', f.n, false);
   f.room = f.visit.interior3D;
   f.room.gardenIntro = null;

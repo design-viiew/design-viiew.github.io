@@ -1235,6 +1235,11 @@ import {
   }
   window.addEventListener('hashchange', restoreDeepLink);
   const initial = state.mode === 'exterior' ? tower3D : interior3D;
+  // Warm the exact first visible view, including its glass and shadow variants.
+  if (embedded && interior3D) {
+    interior3D.gardenIntro = null;
+    interior3D.entryProgress = 0;
+  }
   updatePreloader(0.35);
   Promise.all([
     prepareScene(initial).catch(error => console.warn('Shader warmup skipped', error)),

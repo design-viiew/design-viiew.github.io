@@ -3809,6 +3809,10 @@ export class WalkablePenthouseEngine {
     const baseFov = aspect < 0.85 ? THREE.MathUtils.clamp(76 - aspect * 18, 60, 74) : 56;
     if (!this._userZoomed) this.camera.fov = baseFov;
     this.camera.updateProjectionMatrix();
+    if (this._lastWidth === w && this._lastHeight === h && this._lastDpr === dpr) return;
+    this._lastWidth = w;
+    this._lastHeight = h;
+    this._lastDpr = dpr;
     this.renderer.setSize(w, h);
     const rtW = Math.max(1, Math.floor(w * dpr));
     const rtH = Math.max(1, Math.floor(h * dpr));

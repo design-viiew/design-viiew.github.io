@@ -63,7 +63,7 @@
   const tools = isTourPage ? [
     {
       name: 'navigate_tour_room',
-      title: 'Navigate Burj Al Waha 3D Tour Room',
+      title: 'Navigate Central Park Tower 3D Tour Room',
       description: 'Jump to one of the six walkable interior spaces (reception, kitchen, terrace, spa, bedroom, cinema) or return to the 3D exterior tower view.',
       inputSchema: {
         type: 'object',
@@ -135,7 +135,7 @@
     {
       name: 'get_studio_catalog',
       title: 'Get Design View Studio Catalog',
-      description: 'Return Design View studio details, Burj Al Waha 40-floor tower specs, the six walkable apartment rooms, and starting USD pricing packages.',
+      description: 'Return Design View studio details, Central Park Tower 40-floor tower specs, the six walkable apartment rooms, and starting USD pricing packages.',
       inputSchema: { type: 'object', properties: {} },
       outputSchema: {
         type: 'object',
@@ -254,7 +254,7 @@
     },
     {
       name: 'preview_room',
-      title: 'Preview Burj Al Waha Interior Room',
+      title: 'Preview Central Park Tower Interior Room',
       description: 'Switch the homepage walkable interiors deck to a specific room and return its direct 3D tour link.',
       inputSchema: {
         type: 'object',
@@ -290,8 +290,8 @@
     },
     {
       name: 'control_tower_view',
-      title: 'Control Live 3D Burj Al Waha Tower View',
-      description: 'Change the live 3D Burj Al Waha hero atmosphere (day, dusk, night, storm) or camera angle (hero, podium, crown, cityview).',
+      title: 'Control Live 3D Central Park Tower Tower View',
+      description: 'Change the live 3D Central Park Tower hero atmosphere (day, dusk, night, storm) or camera angle (hero, podium, crown, cityview).',
       inputSchema: {
         type: 'object',
         properties: {

@@ -1,12 +1,12 @@
-# Design View — Burj Al Waha · Walkable 3D Architectural Tours
+# Design View — Central Park Tower · Walkable 3D Architectural Tours
 
 > Photoreal, browser-based walkable 3D architectural tours for apartments, villas, and towers. No app install required — runs directly in WebGL 2 browsers.
 
 ## Primary Pages
 
-- [Homepage & Live 3D Tower Hero](https://design-viiew.github.io/): Orbit Burj Al Waha (40 floors in Dubai Hills), switch Day/Dusk/Night/Storm, preview 5 apartment rooms, and calculate a starting tour quote.
+- [Homepage & Live 3D Tower Hero](https://design-viiew.github.io/): Orbit Central Park Tower (40 floors in Manhattan), switch Day/Dusk/Night/Storm, preview 5 apartment rooms, and calculate a starting tour quote.
 - [Interactive 3D Walkable Tour](https://design-viiew.github.io/tour.html#/room=reception): Walk freely through the Living Room, Sky Terrace, Oak Kitchen, Private Spa, Master Bedroom Suite (with interactive king bed & Sleep mode), and Home Cinema.
-- [Projects Directory](https://design-viiew.github.io/projects.html): Filterable overview of Burj Al Waha exterior and 5 interior spaces.
+- [Projects Directory](https://design-viiew.github.io/projects.html): Filterable overview of Central Park Tower exterior and 5 interior spaces.
 
 ## Starting USD Packages
 

@@ -3,7 +3,7 @@
 // • Full-Altitude 3D Raymarched Atmospheric Sky (Interleaved Gradient Noise —
 //   ZERO pixel stippling; raymarches seamlessly from ABOVE, INSIDE & BELOW clouds!)
 // • True World-Space 3D Volumetric Cloud Stratum & Cumulus Volume Shaders
-//   for Cinematic High-Altitude Zoom-In Volumetric Cloud Dive to Burj Al Waha
+//   for Cinematic High-Altitude Zoom-In Volumetric Cloud Dive to Central Park Tower
 // • Physically-Accurate Pre-Tonemap Corona Highlight Compression & HDR Glare
 // • Post-Tonemap Display-Space Corona VFB (Cloud Immersion Veil, Halo-Free CAS
 //   Micro-Sharpening, Filmic Toe Contrast, Warm/Cool Split-Tone & Blue-Noise Dither)
@@ -244,7 +244,7 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
 // TRUE 3D WORLD-SPACE RAYMARCHED VOLUMETRIC CLOUD STRATUM (FOR CLOUD-DECK DIVE!)
 // Evaluated in true 3D world space across horizontal cloud-sea strata so camera
 // dives FROM ABOVE a sunlit cumulus ocean, punches THROUGH dense golden vapor,
-// and reveals Burj Al Waha emerging majestically through a natural vortex!
+// and reveals Central Park Tower emerging majestically through a natural vortex!
 // ============================================================================
 export const VOLUMETRIC_CLOUD_SLAB_VERTEX_SHADER = /* glsl */ `
   varying vec3 vWorldPos;
@@ -267,7 +267,7 @@ export const VOLUMETRIC_CLOUD_SLAB_FRAGMENT_SHADER = /* glsl */ `
     return textureLod(uField, q, 0.0).r;
   }
   float cloud(vec3 p) {
-    // Crisp multi-octave billowing volumetric cumulus sea with a dynamic sightline canyon parting straight onto Burj Al Waha!
+    // Crisp multi-octave billowing volumetric cumulus sea with a dynamic sightline canyon parting straight onto Central Park Tower!
     vec3 q = (p + vec3(uTime * 1.4, 0.0, uTime * 0.55)) * vec3(0.0026, 0.0066, 0.0026);
     float f1 = field(q);
     float f2 = field(q * 2.12 + vec3(0.17, 0.31, 0.23));
@@ -277,7 +277,7 @@ export const VOLUMETRIC_CLOUD_SLAB_FRAGMENT_SHADER = /* glsl */ `
     float mass = f1 * 0.48 + mix(f2, billow * billow, 0.46) * 0.28 + f3 * 0.15 + f4 * 0.09;
     float h = clamp((p.y - 58.0) / 88.0, 0.0, 1.0);
     float profile = smoothstep(0.0, 0.22, h) * (1.0 - smoothstep(0.56, 1.0, h));
-    // Sightline-aligned organic cloud canyon: keeps Burj Al Waha's crown & upper facade heroically framed from frame 1!
+    // Sightline-aligned organic cloud canyon: keeps Central Park Tower's crown & upper facade heroically framed from frame 1!
     vec3 crownTarget = vec3(0.0, 48.0, 0.0);
     vec3 sightDir = normalize(crownTarget - uCameraPos);
     vec3 rel = p - uCameraPos;
@@ -1065,7 +1065,7 @@ export const CORONA_VFB_SHADER = {
         vec2 flowUv = centered * zoomScale + vec2(uTime * 0.04, -uTime * 0.07);
         float wisp1 = vaporFbm(flowUv * 2.2 + vec2(1.7, 3.4));
         float wisp2 = vaporFbm(centered * 4.4 - vec2(uTime * 0.06, uTime * 0.09));
-        // Clearer sightline tunnel toward screen center so Burj Al Waha's crown emerges through parting mist!
+        // Clearer sightline tunnel toward screen center so Central Park Tower's crown emerges through parting mist!
         float radialTunnel = smoothstep(0.02, 0.62, length(centered) + (wisp1 - 0.46) * 0.38);
         float mistDensity = clamp((wisp1 * 0.68 + wisp2 * 0.32) * (0.42 + 0.72 * radialTunnel) * uCloudImmersion * 1.35, 0.0, 0.94);
 

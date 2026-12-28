@@ -1,6 +1,6 @@
 // ============================================================================
 // DESIGN VIEW — TRI-ENGINE APPLICATION CONTROLLER
-// 1) 360° Three.js Burj Al Waha + Living Dubai Hills Estate + UnrealBloom
+// 1) 360° Three.js Central Park Tower + Living Manhattan Estate + UnrealBloom
 // 2) Full First-Person 3D Walkable Corona-PBR Penthouse (Walk-By Faucets,
 //    French-Door Fridge, Double Ovens, Cooktop, Cabinets/Drawers, Lights)
 // 3) Photoreal Reference Still & GPU Sobel CAD Blueprint Split Overlay
@@ -35,6 +35,8 @@ import {
     window.parent.dispatchEvent(new Event('dv:return-outside'));
   }
   if (embedded) {
+    const backLabel = document.querySelector('#btn-back-exterior span');
+    if (backLabel) backLabel.textContent = matchMedia('(pointer:coarse)').matches ? 'Swipe down to exit' : 'Scroll up to exit';
     document.querySelector('.brand-mark').onclick = e => { e.preventDefault(); leaveResidence(); };
     document.addEventListener('click', e => {
       const quote = e.target.closest('.quote-pill,#dvp-go-quote');
@@ -44,7 +46,7 @@ import {
 
   const CONFIG = {
     brandName: 'Design View',
-    location: 'BURJ AL WAHA · DUBAI HILLS',
+    location: 'CENTRAL PARK TOWER · MANHATTAN',
     totalFloors: 40
   };
 
@@ -70,7 +72,7 @@ import {
       title = 'Monolithic Travertine Spa Residence';
       target = 'spa';
     } else {
-      title = 'Dubai Hills Golf-View Residence';
+      title = 'Manhattan Park-View Residence';
       target = 'terrace';
     }
     return { fl, elev, title, target };
@@ -78,9 +80,9 @@ import {
 
   const SCENES = {
     exterior:  { title: '3D CITY & TOWER ORBIT', location: '40 FLOORS' },
-    reception: { title: 'WALKABLE 3D RECEPTION', location: 'DUBAI HILLS LIVING', src: 'assets/reception.webp' },
+    reception: { title: 'WALKABLE 3D RECEPTION', location: 'MANHATTAN LIVING', src: 'assets/reception.webp' },
     kitchen:   { title: 'INTERACTIVE 3D KITCHEN', location: 'FRIDGE • OVENS • FAUCET • CABINETS', src: 'assets/corona-kitchen-open.webp' },
-    terrace:   { title: 'WALKABLE SKY TERRACE', location: 'DUBAI HILLS LOGGIA', src: 'assets/terrace.webp' },
+    terrace:   { title: 'WALKABLE SKY TERRACE', location: 'MANHATTAN LOGGIA', src: 'assets/terrace.webp' },
     spa:       { title: 'MONOLITHIC 3D SPA', location: 'DUAL FAUCETS & RAIN SHOWER', src: 'assets/spa.webp' },
     bedroom:   { title: 'MASTER BEDROOM SUITE', location: 'CORNER SKYLINE & KING BED', src: 'assets/bedroom.webp' },
     cinema:    { title: 'WALKABLE 4K CINEMA', location: 'TWILIGHT SKYLINE VIEW', src: 'assets/cinema.webp' }
@@ -988,7 +990,7 @@ import {
       btn.classList.add(mode === 'xray' ? 'cyan-active' : 'active');
       getTower3D().setArchMode(mode);
       const msgs = {
-        redesigned: 'Burj Al Waha + Living Dubai Hills Active',
+        redesigned: 'Central Park Tower + Living Manhattan Active',
         xray: 'Structural Engineering X-Ray Active',
         voronoi: '3D Voronoi Fracture Facade Reveal Active'
       };
@@ -1160,7 +1162,7 @@ import {
     if (room === 'exterior' || !Object.hasOwn(SCENES, room)) {
       enterExterior(false);
       if (tower3D && !h.includes('orbit=') && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        // Trigger High-Altitude Volumetric Cloud-Sea Dive straight down to Burj Al Waha!
+        // Trigger High-Altitude Volumetric Cloud-Sea Dive straight down to Central Park Tower!
         tower3D.autoOrbit = false;
         const crownTop = tower3D.podiumH + tower3D.totalFloors * tower3D.floorH;
         const portrait = window.innerWidth < 820 && window.innerHeight > window.innerWidth;

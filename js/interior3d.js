@@ -2,7 +2,7 @@
 // DESIGN VIEW — FULL FIRST-PERSON 3D WALKABLE CORONA-PBR PENTHOUSE ENGINE
 // Seamless 5-Room Walkable Residence (Reception, Chef's Kitchen, Sky Terrace,
 // Monolithic Spa, & 4K Home Cinema) with Native WebGL2 4x MSAA, Real Interior
-// CubeCamera Reflections, Dubai Hills & Burj Khalifa Dusk Horizon Panorama,
+// CubeCamera Reflections, Manhattan & Empire State Building Dusk Horizon Panorama,
 // & Warm Bronze / Champagne / Travertine / Oak Finishes.
 // ============================================================================
 
@@ -848,8 +848,8 @@ export class WalkablePenthouseEngine {
   }
 
   _buildExteriorCoronaPanorama() {
-    // CRITICAL RENDER-ORDER FIX: Sky dome renders FIRST (-2), 8K Dubai Hills Sunset Panorama renders OVER it (-1)
-    // so Burj Khalifa, the emerald golf lake & golden horizon shine crisply through EVERY panoramic window!
+    // CRITICAL RENDER-ORDER FIX: Sky dome renders FIRST (-2), 8K Manhattan Sunset Panorama renders OVER it (-1)
+    // so Empire State Building, the emerald golf lake & golden horizon shine crisply through EVERY panoramic window!
     this.upperSkyMat = new THREE.MeshBasicMaterial({ color: 0x627494, side: THREE.BackSide, depthWrite: false });
     const dome = new THREE.Mesh(new THREE.SphereGeometry(94, 24, 16), this.upperSkyMat);
     dome.renderOrder = -2;
@@ -859,7 +859,7 @@ export class WalkablePenthouseEngine {
     let panoDone;
     if (this._texPromises) this._texPromises.push(new Promise((res) => { panoDone = res; }));
     const horizonPano = loader.load(
-      'assets/dubai-hills-dusk-pano.webp',
+      'assets/park-horizon.jpg',
       () => panoDone?.(),
       undefined,
       () => panoDone?.()
@@ -881,7 +881,7 @@ export class WalkablePenthouseEngine {
       this.oceanCycloMat
     );
     fullCyclo.position.set(0, 5.8, 0);
-    // Align Burj Khalifa & golden sunset lake directly outside the -Z panoramic Reception / Terrace glazing!
+    // Align Empire State Building & golden sunset lake directly outside the -Z panoramic Reception / Terrace glazing!
     fullCyclo.rotation.y = Math.PI * 0.5;
     fullCyclo.renderOrder = -1;
     this.scene.add(fullCyclo);
@@ -2629,7 +2629,7 @@ export class WalkablePenthouseEngine {
   _buildMasterBedroom() {
     // =========================================================================
     // 6TH ROOM: CORNER MASTER BEDROOM SUITE (x: +8.4..+14.6, z: +3.8..+9.2)
-    // Dual-aspect corner floor-to-ceiling glass overlooking Dubai Hills sunset,
+    // Dual-aspect corner floor-to-ceiling glass overlooking Manhattan sunset,
     // fluted-walnut headboard wall, sculpted king bed with layered linens,
     // travertine nightstands, brass lamps & interactive Lie / Sleep mode!
     // =========================================================================
@@ -2961,7 +2961,7 @@ export class WalkablePenthouseEngine {
     }
     this.eyeHeight = this.inBed ? 1.18 : 1.64;
     if (this.inBed) {
-      // Unobstructed luxury waking-up view slightly above pillows across duvet, bench & Burj Khalifa sunset!
+      // Unobstructed luxury waking-up view slightly above pillows across duvet, bench & Empire State Building sunset!
       this.targetPos.set(11.55, 1.18, 7.98);
       this.targetYaw = -0.10;
       this.targetPitch = -0.04;
@@ -3174,7 +3174,7 @@ export class WalkablePenthouseEngine {
       return;
     }
 
-    // Photorealistic Twilight Dubai Film Loop reusing the already-loaded panorama image (zero extra network fetch!)
+    // Photorealistic Twilight New York Film Loop reusing the already-loaded panorama image (zero extra network fetch!)
     const panoImg = this.oceanCycloMat?.map?.image;
     const readyImg = (panoImg && (panoImg.naturalWidth || panoImg.width) > 0) ? panoImg : (this._filmPanoReady && this._filmPanoImg?.naturalWidth > 0 ? this._filmPanoImg : null);
     if (!readyImg && !this._filmPanoImg) {
@@ -3185,7 +3185,7 @@ export class WalkablePenthouseEngine {
         if (this.tvOn) this._drawCinemaFrame(performance.now() * 0.001, true);
         if (this.cinemaPlaying) this._drawCinemaFrame(performance.now() * 0.001, false);
       };
-      this._filmPanoImg.src = 'assets/dubai-hills-dusk-pano.webp';
+      this._filmPanoImg.src = 'assets/park-horizon.jpg';
     }
 
     if (readyImg) {
@@ -3297,7 +3297,7 @@ export class WalkablePenthouseEngine {
     this.inBed = false;
     if (this.sleeping) { this.sleeping = false; this._applySleepMood(false); }
     this.eyeHeight = 1.64;
-    // Magazine-grade architectural diagonal compositions showcasing full room depth + Dubai sunset panorama!
+    // Magazine-grade architectural diagonal compositions showcasing full room depth + New York sunset panorama!
     const presets = {
       reception: { x: 0.48,  z: 2.34,  yaw: 0.57,  pitch: .085 },
       kitchen:   { x: 1.92,  z: -2.05, yaw: -2.32, pitch: -0.06 },
@@ -3880,7 +3880,20 @@ export class WalkablePenthouseEngine {
 
       this.yaw += (this.targetYaw - this.yaw) * lookDamp;
       this.pitch += (this.targetPitch - this.pitch) * lookDamp;
-      if (this.gardenIntro !== null && this.gardenIntro !== undefined && !this.seated) {
+      if (this.entryProgress != null) {
+        const e = this.entryProgress;
+        this.pos.set(.98-.82*e, 1.61+.03*e, 3.04-1.51*e);
+        this.targetPos.copy(this.pos);
+        this.targetYaw = this.yaw = .58+.1*e;
+        this.targetPitch = this.pitch = .1-.08*e;
+        if (this.entryFrom) {
+          const a = this.entryFrom;
+          this.pos.set(.98,1.61,3.04).lerp(a.pos,e);
+          this.targetPos.copy(this.pos);
+          this.targetYaw = this.yaw = .58 + Math.atan2(Math.sin(a.yaw-.58),Math.cos(a.yaw-.58))*e;
+          this.targetPitch = this.pitch = .1 + (a.pitch-.1)*e;
+        }
+      } else if (this.gardenIntro !== null && this.gardenIntro !== undefined && !this.seated) {
         this.gardenIntro += dt;
         const ease = (a,b) => THREE.MathUtils.smootherstep(this.gardenIntro,a,b);
         const approach = ease(0,3.9), lift = ease(3.6,7.2), settle = ease(7.3,10);

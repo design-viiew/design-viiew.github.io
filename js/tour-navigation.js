@@ -29,7 +29,7 @@
   const preview = new URL(home, location.href);
   preview.searchParams.set('stills', '1');
   const room = new URLSearchParams(location.hash.replace(/^#\/?/, '')).get('room');
-  if (['kitchen','reception','spa','cinema','terrace'].includes(room)) preview.searchParams.set('view', room);
+  if (['kitchen','reception','spa','bedroom','cinema','terrace'].includes(room)) preview.searchParams.set('view', room);
   preview.hash = 'rooms';
   function offerPreview() {
     if (loader.classList.contains('done')) return;

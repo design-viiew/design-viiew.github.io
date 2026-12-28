@@ -27,3 +27,9 @@
 - [x] T020 Batch tower & interior hover raycasting to once per frame, skip idle floor/InstancedMesh matrix updates, freeze static InstancedMesh world transforms, throttle Cinema canvas to 24fps without GPU mipmap regeneration, and fix `sw.js` response clone race.
 - [x] T021 Add `touchstart` mobile entry-intent prewarm and verify entry-intent residence isolation plus desktop/mobile portrait/landscape visual regression.
 - [x] T022 Upgrade photorealism without quality loss: photographic Dubai twilight TV/Cinema film loop, Corona shadow penumbra radius, diagonal skylight oculus sun shaft, calibrated oak/travertine floor clearcoat pools, backlit headboard LED halo & gallery console relief art.
+- [x] T023 Create the navy, rust and beige live WebGL opening, view selector, six-room directory and tour controls.
+- [x] T024 Improve surface detail, lighting and movement in the live exterior and interior.
+- [x] T025 Reduce loading, shader and rendering work, review the source and refresh the offline shell.
+
+- [x] T026 Rebuild palm canopies, planting beds, fountain and lobby. Refine the camera, glass and stone.
+- [x] T027 Inspect live movement, measure frame delivery, exercise entry and publish to the canonical Pages site.

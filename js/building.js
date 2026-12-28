@@ -49,6 +49,7 @@ function returnOutside() {
   stage.classList.remove('approaching');
   flight = null;
   reset();
+  setActiveFloor(floor);
   resumeTower();
   scrollTower();
   get('visit').focus({preventScroll:true});
@@ -67,6 +68,7 @@ window.addEventListener('dv:return-outside', () => {
 async function enter(n, restoring = false) {
   if (flight) return;
   flight = true;
+  controls.inert = true;
   const params = typeof projectParams === 'function' ? projectParams() : new URLSearchParams(location.search);
   params.set('tower', '1');
   params.set('floor', n);
@@ -94,6 +96,7 @@ async function enter(n, restoring = false) {
       Promise.race([ready, new Promise((_, reject) => { deadline = setTimeout(reject, 30000); })])
     ]);
     const visit = residence.contentWindow.DV;
+    residence.contentWindow.dispatchEvent(new CustomEvent('dv:quality-change', {detail:engine.qualityMode}));
     residence.contentWindow.dispatchEvent(new CustomEvent('dv:scope', {detail:params.toString()}));
     visit.pauseVisit(false);
     visit.setTimeOfDay(engine.timeNorm);
@@ -125,24 +128,47 @@ function hover(n) {
   if (lvl) lvl.textContent = label(n || floor);
 }
 
+// Reserve space for the title only in the opening view. Recenter the
+// projection for detail shots without moving the orbit pivot or hit targets.
+const title = stage.querySelector('.dv-tower-hero');
+const controls = stage.querySelector('.building-foot');
+const views = [...stage.querySelectorAll('[data-cam]')];
+let viewW = 0, viewH = 0, composition = 1;
+function setView(name) {
+  for (const button of views) button.setAttribute('aria-pressed', String(button.dataset.cam === name));
+}
+function compose(dt, force = false) {
+  const focused = flight || window.DV_TOWER_LOCKED;
+  const goal = focused ? 0 : Math.max(0, 1 - scrollFloorProgress * 3.5);
+  if (!force && composition === goal) return;
+  composition += (goal - composition) * (reduced ? 1 : 1 - Math.exp(-dt * 8));
+  if (Math.abs(goal - composition) < .001) composition = goal;
+  const wide = viewW >= 900 || viewW > viewH;
+  const dx = wide ? -.158 * viewW * composition : 0;
+  const dy = wide ? 0 : -viewH * .052 * composition;
+  if (viewW && viewH) engine.camera.setViewOffset(viewW,viewH,dx,dy,viewW,viewH);
+  stage.style.setProperty('--copy', composition.toFixed(3));
+  title.inert = !heroRevealed || goal < .04;
+}
 function align() {
   if (!engine) return;
-  const w = host.clientWidth, h = host.clientHeight;
+  viewW = host.clientWidth;
+  viewH = host.clientHeight;
   engine.resize();
-  engine.camera.setViewOffset(w, h, 0, 0, w, h);
+  compose(0,true);
 }
 
 function isPortraitMobile() {
-  return innerWidth < 820 && innerHeight > innerWidth;
+  return innerWidth < 900 && innerHeight > innerWidth;
 }
 
 function getHeroRadius() {
-  if (isPortraitMobile()) return Math.min(182, Math.max(158, 92 * innerHeight / Math.max(1, innerWidth)));
-  return Math.min(164, Math.max(146, 86 * innerHeight / Math.max(1, innerWidth)));
+  if (isPortraitMobile()) return Math.min(180, Math.max(148, 72 * innerHeight / Math.max(1, innerWidth)));
+  return Math.min(149, Math.max(131, 104 * innerHeight / Math.max(1, innerWidth)));
 }
 
 function getHeroLookY() {
-  return isPortraitMobile() ? 29.5 : 33.0;
+  return isPortraitMobile() ? 30.0 : 33.4;
 }
 
 function getHeroFov() {
@@ -152,15 +178,14 @@ function getHeroFov() {
 function setHeroRevealed(on) {
   if (heroRevealed === on) return;
   heroRevealed = on;
+  title.inert = !on || composition < .04;
+  controls.inert = !on;
   stage.classList.toggle('dv-hero-revealed', on);
 }
 
 function startCloudDive() {
-  if (reduced || !engine) {
-    setHeroRevealed(true);
-    engine?.setCloudDiveProgress(1);
-    return;
-  }
+  setView('hero');
+  if (reduced) return reset();
   flyDownActive = true;
   flyDownStart = 0;
   flyFrameCount = 0;
@@ -187,11 +212,14 @@ function startCloudDive() {
 }
 
 function reset() {
+  setView('hero');
+  window.DV_TOWER_LOCKED = false;
+  controls.inert = false;
   flyDownActive = false;
   setHeroRevealed(true);
   engine.setCloudDiveProgress(1.0);
   engine.targetRadius = getHeroRadius();
-  engine.targetPolar = 1.38;
+  engine.targetPolar = 1.71;
   engine.targetAzimuth = 1.20;
   engine.targetLookY = getHeroLookY();
   engine.targetLookOffset.set(0, 0, 0);
@@ -204,7 +232,7 @@ function setActiveFloor(n, frameCamera = true) {
   floor = next;
   if (engine) engine.selectedFloor = floor;
   const lvl = get('level');
-  if (lvl && (!engine || !engine.hoveredFloor)) lvl.textContent = label(floor);
+  if (lvl && !engine?.hoveredFloor && lvl.textContent !== label(floor)) lvl.textContent = label(floor);
 
   if (frameCamera && engine && !window.DV_TOWER_LOCKED) {
     const rec = engine.floorRecords[floor - 1];
@@ -214,7 +242,7 @@ function setActiveFloor(n, frameCamera = true) {
       const blend = Math.min(1, scrollFloorProgress * 1.15);
       engine.targetLookY = heroY + (targetY - heroY) * blend;
       engine.targetRadius = getHeroRadius() - blend * 36;
-      engine.targetPolar = 1.38 + blend * 0.05;
+      engine.targetPolar = 1.71 - blend * 0.24;
     }
   }
 }
@@ -226,6 +254,7 @@ function scrollTower() {
   const travel = Math.max(1, section.offsetHeight - stageH);
   const scrolled = Math.max(0, -rect.top);
 
+  const previousProgress = scrollFloorProgress;
   scrollFloorProgress = Math.min(1, Math.max(0, scrolled / travel));
   const exitProgress = Math.min(1, Math.max(0, (scrolled - travel) / stageH));
 
@@ -237,8 +266,8 @@ function scrollTower() {
   }
 
   const nextFloor = Math.max(1, Math.min(40, Math.round(40 - scrollFloorProgress * 39)));
-  if (nextFloor !== floor || scrollFloorProgress > 0) {
-    setActiveFloor(nextFloor, true);
+  if (!flight && (nextFloor !== floor || previousProgress !== scrollFloorProgress)) {
+    setActiveFloor(nextFloor, !flyDownActive);
   }
 
   if (!reduced) {
@@ -265,7 +294,7 @@ function draw(now) {
     const heroFov = getHeroFov();
 
     engine.targetRadius = startR + (frontR - startR) * e;
-    engine.targetPolar = 0.78 + (1.38 - 0.78) * e;
+    engine.targetPolar = 0.78 + (1.71 - 0.78) * e;
     engine.targetAzimuth = 1.66 + (1.20 - 1.66) * e;
     engine.targetLookY = (crownTop + 14.0) + (heroLookY - (crownTop + 14.0)) * e;
     engine.setCameraFov(54 + (heroFov - 54) * e);
@@ -276,15 +305,17 @@ function draw(now) {
       flyDownActive = false;
       engine.setCloudDiveProgress(1.0);
     }
-  } else if (!reduced && engine.hoveredFloor === null && !window.DV_TOWER_LOCKED) {
+  } else if (!flight && !reduced && engine.hoveredFloor === null && !window.DV_TOWER_LOCKED) {
     smoothPtrX += (ptrX - smoothPtrX) * 0.05;
     smoothPtrY += (ptrY - smoothPtrY) * 0.05;
     const scrollAz = scrollFloorProgress * 0.34;
-    engine.targetAzimuth = 1.20 + scrollAz + 0.07 * Math.sin(now * 0.00018) + smoothPtrX * 0.065;
-    engine.targetPolar = 1.38 + scrollFloorProgress * 0.05 + smoothPtrY * 0.025;
+    engine.targetAzimuth = 1.15 + scrollAz + 0.26 * Math.sin(now * 0.00013) + smoothPtrX * 0.065;
+    engine.targetPolar = 1.71 - scrollFloorProgress * 0.24 + smoothPtrY * 0.025;
   }
 
-  engine.update(Math.min(0.05, (now - last) / 1000 || 0.016), now / 1000);
+  const dt = Math.min(.05, (now - last) / 1000 || .016);
+  compose(dt);
+  engine.update(dt, now / 1000);
   last = now;
   frame = requestAnimationFrame(draw);
 }
@@ -295,18 +326,21 @@ function fallback() {
   window.removeEventListener('scroll', scrollTower);
   if (stage.querySelector('header')) get('rooms').prepend(stage.querySelector('header'));
   document.documentElement.classList.remove('loading-tower');
-  document.querySelector('.tower-poster')?.classList.add('gone');
+  window.dispatchEvent(new Event('dv:intro-dismiss'));
   stage.hidden = true;
   section.classList.remove('live');
 }
 
 try {
-  emitIntro(0.32, 'Sculpting Burj Al Waha & golden atmosphere');
+  emitIntro(0.32, 'Burj Al Waha · Dubai Hills');
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  title.inert = controls.inert = true;
   stage.hidden = false;
   engine = new ParametricTowerEngine(host, {
     onFloorHover: hover,
     onFloorClick: enter,
     onManualOrbit: () => {
+      if (!window.DV_TOWER_LOCKED || views.some(b => b.getAttribute('aria-pressed') === 'true')) setView(null);
       flyDownActive = false;
       window.DV_TOWER_LOCKED = true;
       setHeroRevealed(true);
@@ -317,7 +351,7 @@ try {
   engine.orbitSpeed = 0;
   engine.setTimeOfDay(0.72);
   align();
-  emitIntro(0.68, 'Warming volumetric cloud shaders');
+  emitIntro(0.68, 'Preparing the skyline');
   const entryHash = location.hash;
   let userScrolled = false;
   const markScrolled = () => { userScrolled = true; };
@@ -326,7 +360,7 @@ try {
   await prepareScene(engine).catch(error => console.warn('Shader warmup skipped', error));
   navigationEvents.forEach(name => window.removeEventListener(name, markScrolled));
   align();
-  emitIntro(0.96, 'Breaking through the cloud deck');
+  emitIntro(0.96, 'Entering the tower');
 
   const requested = Number(new URLSearchParams(location.search).get('floor'));
 
@@ -365,7 +399,14 @@ try {
 
   scrollTower();
   window.addEventListener('scroll', scrollTower, { passive: true });
-  window.addEventListener('resize', () => { align(); scrollTower(); });
+  window.addEventListener('resize', () => {
+    align();
+    scrollTower();
+    if (!flyDownActive && !flight && !window.DV_TOWER_LOCKED) {
+      engine.setCameraFov(getHeroFov());
+      setActiveFloor(floor);
+    }
+  });
 
   if (finePointer && !reduced) {
     stage.addEventListener('pointermove', (e) => {
@@ -376,23 +417,38 @@ try {
     stage.addEventListener('pointerleave', () => { ptrX = 0; ptrY = 0; });
   }
 
-  if (get('visit')) get('visit').onclick = () => enter(floor);
+  const visitButton = get('visit');
+  visitButton.onclick = () => enter(floor);
+  visitButton.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || flight) return;
+    const next = { ArrowUp:floor+1, ArrowDown:floor-1, Home:40, End:1 }[event.key];
+    if (!Number.isFinite(next)) return;
+    event.preventDefault();
+    const level = Math.max(1, Math.min(40,next));
+    const travel = section.offsetHeight - stage.offsetHeight;
+    if (window.DV_TOWER_LOCKED) reset();
+    window.scrollTo({top:section.offsetTop+travel*(40-level)/39, behavior:'instant'});
+    scrollTower();
+  });
   get('walk-now').onclick = event => { event.preventDefault(); enter(floor); };
   if (get('resetCamera')) get('resetCamera').onclick = () => {
     window.DV_TOWER_LOCKED = false;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    scrollTower();
     startCloudDive();
   };
 
-  // Sync Smooth / High Quality (Ultra) toggle on homepage hero + starting screen
+  // Preserve explicit quality choices between the tower and residence.
   const heroQBtn = get('hero-quality-toggle');
   const applyQuality = (mode) => {
     const next = mode === 'ultra' ? 'ultra' : 'smooth';
-    try { localStorage.setItem('dv-quality', next); } catch {}
-    if (engine && engine.qualityMode !== next) engine.setQualityMode(next);
+    if (engine.qualityMode !== next) {
+      try { localStorage.setItem('dv-render-mode', next); } catch {}
+      engine.setQualityMode(next);
+    }
     if (heroQBtn) {
       heroQBtn.setAttribute('aria-pressed', String(next === 'ultra'));
-      heroQBtn.textContent = next === 'ultra' ? 'High Quality' : 'Smooth';
+      heroQBtn.textContent = next === 'ultra' ? 'Ultra' : 'Smooth';
     }
   };
   applyQuality(engine.qualityMode);
@@ -408,16 +464,16 @@ try {
       document.querySelectorAll('[data-tod]').forEach((b) => b.setAttribute('aria-pressed', b === btn));
     });
   });
-  document.querySelectorAll('[data-cam]').forEach((btn) => {
+  views.forEach((btn) => {
     btn.addEventListener('click', () => {
       flyDownActive = false;
       setHeroRevealed(true);
       engine.setCloudDiveProgress(1.0);
       engine.setCameraFov(getHeroFov());
       const c = btn.dataset.cam;
-      if (c === 'hero') { window.DV_TOWER_LOCKED = false; reset(); }
+      if (c === 'hero') { reset(); setActiveFloor(floor); }
       else { window.DV_TOWER_LOCKED = true; engine.focusWaypoint(c); }
-      document.querySelectorAll('[data-cam]').forEach((b) => b.setAttribute('aria-pressed', b === btn));
+      setView(c);
     });
   });
 

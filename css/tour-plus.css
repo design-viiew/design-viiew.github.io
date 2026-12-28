@@ -25,16 +25,16 @@
   #dvp-dock { top: 66px; }
 }
 #dvp-dock button.active {
-  background: linear-gradient(135deg, #68a0ff, #2558e8);
+  background: linear-gradient(135deg, #dc936f, #8c3c25);
   color: #ffffff;
-  border-color: rgba(154, 197, 255, 0.8);
-  box-shadow: 0 6px 20px rgba(61, 116, 255, 0.38);
+  border-color: rgba(235,184,153, 0.8);
+  box-shadow: 0 6px 20px rgba(166,73,45, 0.38);
 }
 #dvp-dock button:hover {
   transform: translateY(-1px);
-  background: linear-gradient(135deg, #68a0ff, #2558e8);
+  background: linear-gradient(135deg, #dc936f, #8c3c25);
   color: #ffffff;
-  border-color: rgba(154, 197, 255, 0.85);
+  border-color: rgba(235,184,153, 0.85);
 }
 
 /* Live Finish & Pricing Configurator Drawer — Closed until clicked, Dark Custom Scrollbar + Sticky Footer */
@@ -124,14 +124,14 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #68a0ff;
+  background: #dc936f;
   border: 2px solid #ffffff;
 }
 .dvp-range::-moz-range-thumb {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #68a0ff;
+  background: #dc936f;
   border: 2px solid #ffffff;
 }
 
@@ -158,8 +158,8 @@
   border: 1px solid rgba(255, 255, 255, 0.35);
 }
 .dvp-sw[aria-pressed="true"], .dvp-sw:hover {
-  border-color: #68a0ff;
-  background: rgba(61, 116, 255, 0.18);
+  border-color: #dc936f;
+  background: rgba(166,73,45, 0.18);
   color: #ffffff;
 }
 
@@ -174,7 +174,7 @@
   cursor: pointer;
   font-size: 12px;
 }
-.dvp-checks input { accent-color: #68a0ff; }
+.dvp-checks input { accent-color: #dc936f; }
 .dvp-checks b { margin-left: auto; color: #e8be90; font-weight: 500; }
 
 /* Sticky Footer inside Drawer so Total + CTA NEVER scroll out of sight! */
@@ -204,13 +204,13 @@
   text-align: center;
   padding: 11px;
   border-radius: 100px;
-  background: linear-gradient(135deg, #68a0ff, #2558e8);
+  background: linear-gradient(135deg, #dc936f, #8c3c25);
   color: #ffffff;
   font-weight: 600;
   text-decoration: none;
-  box-shadow: 0 8px 24px rgba(61, 116, 255, 0.36);
+  box-shadow: 0 8px 24px rgba(166,73,45, 0.36);
 }
-.dvp-cta:hover { background: #3d74ff; }
+.dvp-cta:hover { background: #9b4429; }
 
 /* 3D Measurement Readout Banner — sits cleanly above bottom toolbar on desktop so it NEVER covers expanded Pro Tools! */
 #dvp-measure-bar {
@@ -317,7 +317,7 @@
   padding: 5px 11px;
   border-radius: 100px;
   background: rgba(10, 12, 20, 0.86);
-  border: 1px solid rgba(104, 160, 255, 0.65);
+  border: 1px solid rgba(216,136,100, 0.65);
   color: #f4ece0;
   font: 600 10.5px/1 "JetBrains Mono", monospace;
   white-space: nowrap;
@@ -360,7 +360,7 @@
 .dvp-pop.open, .dvp-sidepanel.open { opacity: 1; pointer-events: auto; transform: none; }
 .dvp-pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-weight: 600; color: #f5dfb8; }
 .dvp-pop-head .x, .dvp-sidepanel .x { background: none; border: 0; color: #f3ece1; font-size: 22px; cursor: pointer; padding: 0 4px; }
-.dvp-sol-meta { margin-top: 10px; font: 500 11px "JetBrains Mono", monospace; color: #9fc2ff; text-align: center; }
+.dvp-sol-meta { margin-top: 10px; font: 500 11px "JetBrains Mono", monospace; color: #f0c2a6; text-align: center; }
 
 .dvp-sidepanel { max-height: calc(100svh - 210px); display: flex; flex-direction: column; overflow: hidden; }
 .dvp-sidepanel header { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 13px 18px 10px; border-bottom: 1px solid rgba(235, 199, 153, 0.16); }
@@ -368,13 +368,13 @@
 
 .dvp-chips { display: flex; gap: 5px; margin-bottom: 10px; flex-wrap: wrap; }
 .dvp-chips button { flex: 1; min-width: 60px; padding: 6px 8px; border-radius: 99px; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.04); color: #ddd2c3; font-size: 10.5px; cursor: pointer; }
-.dvp-chips button.on { background: #2558e8; border-color: #68a0ff; color: #fff; font-weight: 600; }
+.dvp-chips button.on { background: #8c3c25; border-color: #dc936f; color: #fff; font-weight: 600; }
 
 .dvp-stack-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-bottom: 11px; }
 .dvp-fl-cell { border: 0; border-radius: 5px; padding: 5px 0; font: 600 10px "JetBrains Mono", monospace; color: #090c12; cursor: pointer; transition: transform 0.12s, opacity 0.2s; }
 .dvp-fl-cell.st-available { background: #4ade80; }
 .dvp-fl-cell.st-reserved { background: #fbbf24; }
-.dvp-fl-cell.st-penthouse { background: #68a0ff; color: #fff; }
+.dvp-fl-cell.st-penthouse { background: #dc936f; color: #fff; }
 .dvp-fl-cell.st-sold { background: #64748b; color: #e2e8f0; }
 .dvp-fl-cell.is-dim { opacity: 0.2; }
 .dvp-fl-cell.is-sel { outline: 2px solid #ffffff; transform: scale(1.1); z-index: 2; }
@@ -383,14 +383,14 @@
 .dvp-uc-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
 .dvp-uc-meta { font-size: 11px; color: rgba(245,241,234,0.78); }
 .dvp-uc-price { margin-top: 6px; font: 500 20px "Cormorant Garamond", Georgia, serif; color: #f5dfb8; }
-.dvp-uc-price small { font: 400 11px "JetBrains Mono", monospace; color: #9fc2ff; }
+.dvp-uc-price small { font: 400 11px "JetBrains Mono", monospace; color: #f0c2a6; }
 .dvp-badge { font: 700 9px "JetBrains Mono", monospace; padding: 3px 7px; border-radius: 99px; color: #090c12; }
 .dvp-badge.st-available { background: #4ade80; }
 .dvp-badge.st-reserved { background: #fbbf24; }
-.dvp-badge.st-penthouse { background: #68a0ff; color: #fff; }
+.dvp-badge.st-penthouse { background: #dc936f; color: #fff; }
 .dvp-badge.st-sold { background: #64748b; color: #fff; }
 
-.dvp-mort { padding: 10px 12px; border-radius: 12px; background: rgba(61,116,255,0.08); border: 1px solid rgba(104,160,255,0.25); }
+.dvp-mort { padding: 10px 12px; border-radius: 12px; background: rgba(166,73,45,0.08); border: 1px solid rgba(216,136,100,0.25); }
 .dvp-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .dvp-mort-out { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; }
 .dvp-mort-out strong { font: 600 16px "JetBrains Mono", monospace; color: #f5dfb8; }

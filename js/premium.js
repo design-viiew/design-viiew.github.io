@@ -4,7 +4,6 @@
 (() => {
   const d = document, root = d.documentElement;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const fine = matchMedia('(hover:hover) and (pointer:fine)').matches;
   root.classList.add('dv-js');
 
   // ---- 1. Dark / Light Theme Switcher (persisted in localStorage)
@@ -143,44 +142,13 @@
     revealNear();
   };
   scan();
-  addEventListener('scroll', revealNear, { passive: true });
+
   addEventListener('hashchange', () => setTimeout(revealNear, 60));
   addEventListener('resize', revealNear, { passive: true });
   // All reveal targets are present after store.js has built the cards.
   // Avoid rescanning the page for every counter tick and floor change.
 
-  // ---- 7. Precision Animated Counters & Scroll-Linked Manifesto Fill
-  const manifesto = d.querySelector('#why .wrap > p');
-  if (manifesto && !reduce) {
-    const rawText = manifesto.textContent.trim();
-    const parts = rawText.split(/\s+/);
-    manifesto.classList.add('dv-manifesto');
-    manifesto.textContent = '';
-    const spans = parts.map((w, idx) => {
-      const s = d.createElement('span');
-      s.className = 'dv-mw';
-      s.textContent = w;
-      manifesto.append(s);
-      if (idx < parts.length - 1) manifesto.append(' ');
-      return s;
-    });
-    let mTick = false;
-    const updateManifesto = () => {
-      mTick = false;
-      const r = manifesto.getBoundingClientRect();
-      const vh = innerHeight || 800;
-      const p = Math.min(1, Math.max(0, (0.86 * vh - r.top) / (0.62 * vh + r.height)));
-      const n = spans.length;
-      for (let i = 0; i < n; i++) {
-        const a = i / n - 0.12, b = i / n + 0.08;
-        const k = Math.min(1, Math.max(0, (p - a) / (b - a)));
-        spans[i].style.opacity = (0.78 + 0.22 * k).toFixed(3);
-      }
-    };
-    addEventListener('scroll', () => { if (!mTick) { mTick = true; requestAnimationFrame(updateManifesto); } }, { passive: true });
-    updateManifesto();
-  }
-
+  // ---- 7. Animated counters
   const count = el => {
     const to = +el.dataset.count, dur = reduce ? 1 : 1200, t0 = performance.now();
     const step = now => {
@@ -233,26 +201,4 @@
     });
   }
 
-  if (reduce || !fine) return;
-
-  // ---- 10. Subtle Magnetic Pills & Plan Card Tilt (zero custom pointer ring!)
-  d.addEventListener('pointermove', e => {
-    const b = e.target.closest('.pill');
-    d.querySelectorAll('.pill[data-mag]').forEach(p => { if (p !== b) { p.style.translate = ''; delete p.dataset.mag; } });
-    if (!b) return;
-    const r = b.getBoundingClientRect();
-    b.dataset.mag = '1';
-    b.style.translate = ((e.clientX - r.left - r.width / 2) * 0.14).toFixed(1) + 'px ' + ((e.clientY - r.top - r.height / 2) * 0.18).toFixed(1) + 'px';
-  }, { passive: true });
-
-  d.addEventListener('pointermove', e => {
-    const c = e.target.closest('.plan');
-    d.querySelectorAll('.plan[data-tilt]').forEach(p => { if (p !== c) { p.style.transform = ''; delete p.dataset.tilt; } });
-    if (!c) return;
-    const r = c.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width - 0.5;
-    const y = (e.clientY - r.top) / r.height - 0.5;
-    c.dataset.tilt = '1';
-    c.style.transform = 'perspective(950px) rotateY(' + (x * 4.5).toFixed(2) + 'deg) rotateX(' + (-y * 4.5).toFixed(2) + 'deg) translateY(-4px)';
-  }, { passive: true });
 })();

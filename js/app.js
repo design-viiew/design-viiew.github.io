@@ -82,7 +82,7 @@ import {
     kitchen:   { title: 'INTERACTIVE 3D KITCHEN', location: 'FRIDGE • OVENS • FAUCET • CABINETS', src: 'assets/corona-kitchen-open.webp' },
     terrace:   { title: 'WALKABLE SKY TERRACE', location: 'DUBAI HILLS LOGGIA', src: 'assets/terrace.webp' },
     spa:       { title: 'MONOLITHIC 3D SPA', location: 'DUAL FAUCETS & RAIN SHOWER', src: 'assets/spa.webp' },
-    bedroom:   { title: 'MASTER BEDROOM SUITE', location: 'CORNER SKYLINE & KING BED', src: 'assets/reception.webp' },
+    bedroom:   { title: 'MASTER BEDROOM SUITE', location: 'CORNER SKYLINE & KING BED', src: 'assets/bedroom.webp' },
     cinema:    { title: 'WALKABLE 4K CINEMA', location: 'TWILIGHT SKYLINE VIEW', src: 'assets/cinema.webp' }
   };
 
@@ -351,27 +351,39 @@ import {
   const intVfxCanvas = document.getElementById('interior-vfx-canvas');
   const vfxCtx = intVfxCanvas.getContext('2d');
 
+  // Only load a render when its comparison tool is actually opened.
+  const previewLoader = new THREE.TextureLoader();
+  function roomPreview(key) {
+    if (roomTextures[key]) return roomTextures[key];
+    const tex = previewLoader.load(SCENES[key].src,
+      loaded => { roomImages[key] = loaded.image; },
+      undefined, () => {
+        delete roomTextures[key];
+        tex.dispose();
+        if (state.room === key && state.corona8kOverlay) {
+          setCoronaOverlay(false);
+          showToast('Preview unavailable. Resuming the live tour.');
+        }
+      });
+    tex.minFilter = tex.magFilter = THREE.LinearFilter;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    roomTextures[key] = tex;
+    return tex;
+  }
+
   function ensureStillOverlayEngine() {
-    if (intRenderer) return;
-    const texLoader = new THREE.TextureLoader();
-    Object.keys(SCENES).forEach((key) => {
-      if (!SCENES[key].src) return;
-      const im = new Image();
-      im.src = SCENES[key].src;
-      roomImages[key] = im;
-      const tex = texLoader.load(SCENES[key].src);
-      tex.minFilter = THREE.LinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-      tex.colorSpace = THREE.SRGBColorSpace;
-      roomTextures[key] = tex;
-    });
+    const preview = roomPreview(state.room);
+    if (intRenderer) {
+      intUniforms.uTexCurr.value = intUniforms.uTexPrev.value = preview;
+      return;
+    }
     intRenderer = new THREE.WebGLRenderer({ canvas: intGlCanvas, antialias: false, powerPreference: 'high-performance' });
     intRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     intScene = new THREE.Scene();
     intCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     intUniforms = {
-      uTexCurr: { value: roomTextures[state.room] || roomTextures.kitchen },
-      uTexPrev: { value: roomTextures[state.room] || roomTextures.kitchen },
+      uTexCurr: { value: preview },
+      uTexPrev: { value: preview },
       uTransition: { value: 1.0 },
       uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
       uTexSize: { value: new THREE.Vector2(1344, 756) },
@@ -417,6 +429,7 @@ import {
     const tEng = getTower3D();
     if (state.corona8kOverlay) setCoronaOverlay(false);
     tEng.selectedFloor = state.activeFloor;
+    displayedDegrees = -1;
     state.mode = 'exterior';
     state.diving = false;
     state.corona8kOverlay = false;
@@ -605,6 +618,7 @@ import {
     return { dx, dy, dw, dh, iw, ih };
   }
 
+  let displayedDegrees = -1;
   function animate(now) {
     animationFrame = null;
     if (paused || document.hidden) { lastTime = now; return; }
@@ -628,6 +642,8 @@ import {
       tower3D.update(dt, t);
 
       const deg = Math.round(tower3D.getOrbitDegrees()) % 360;
+      if (displayedDegrees === deg && !draggingOrbitSlider) return;
+      displayedDegrees = deg;
       const degRead = document.getElementById('orbit-deg-readout');
       const orbSlider = document.getElementById('orbit-slider');
       const telRoom = document.getElementById('telemetry-room');
@@ -662,7 +678,7 @@ import {
       intRenderer.setSize(cw, ch, false);
     }
 
-    intUniforms.uTexCurr.value = roomTextures[state.room] || roomTextures.kitchen;
+    intUniforms.uTexCurr.value = roomPreview(state.room);
     intUniforms.uTexPrev.value = intUniforms.uTexCurr.value;
     intUniforms.uResolution.value.set(cw, ch);
     intUniforms.uTexSize.value.set(rect.iw, rect.ih);
@@ -687,9 +703,9 @@ import {
     if (state.shellOn) {
       const splitX = (state.shellPct / 100) * cw;
       vfxCtx.save();
-      vfxCtx.strokeStyle = '#68A0FF';
+      vfxCtx.strokeStyle = '#F1B594';
       vfxCtx.lineWidth = 2;
-      vfxCtx.shadowColor = '#3D74FF';
+      vfxCtx.shadowColor = '#9B4429';
       vfxCtx.shadowBlur = 14;
       vfxCtx.beginPath();
       vfxCtx.moveTo(splitX, 0);
@@ -701,8 +717,8 @@ import {
     if (state.measurePts.length > 0) {
       vfxCtx.save();
       const pts = state.measurePts.map((p) => ({ x: rect.dx + p.nx * rect.dw, y: rect.dy + p.ny * rect.dh }));
-      vfxCtx.fillStyle = '#68A0FF';
-      vfxCtx.strokeStyle = '#68A0FF';
+      vfxCtx.fillStyle = '#F1B594';
+      vfxCtx.strokeStyle = '#F1B594';
       pts.forEach((p) => { vfxCtx.beginPath(); vfxCtx.arc(p.x, p.y, 5, 0, Math.PI * 2); vfxCtx.fill(); });
       if (pts.length === 2) {
         vfxCtx.lineWidth = 2;
@@ -716,7 +732,7 @@ import {
         vfxCtx.fillStyle = 'rgba(8, 12, 20, 0.90)';
         vfxCtx.fillRect(mx - 64, my - 13, 128, 22);
         vfxCtx.strokeRect(mx - 64, my - 13, 128, 22);
-        vfxCtx.fillStyle = '#E0F7FF';
+        vfxCtx.fillStyle = '#FFF6EB';
         vfxCtx.font = '600 11px "JetBrains Mono", monospace';
         vfxCtx.textAlign = 'center';
         vfxCtx.fillText(`${meters} m (${feet} ft)`, mx, my + 2);

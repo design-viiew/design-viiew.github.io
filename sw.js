@@ -1,8 +1,8 @@
 /* Design View service worker: offline shell + cached assets */
-const V = 'dv-v25';
+const V = 'dv-v26';
 const SHELL = [
   './', 'index.html', 'projects.html', 'tour.html',
-  'css/store.css', 'css/building.css', 'css/premium.css', 'css/styles.css', 'css/tour-plus.css',
+  'css/atelier.css', 'css/store.css', 'css/building.css', 'css/premium.css', 'css/styles.css', 'css/tour-plus.css',
   'js/intro-sky.js', 'js/store.js', 'js/premium.js', 'js/webmcp.js'
 ];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting())); });
@@ -10,15 +10,16 @@ self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Pro
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/') || u.pathname.startsWith('/.well-known/') || r.headers.has('range')) return;
-  // Reuse full-quality media for one day; scripts and styles remain network-first.
+  // Vendored Three.js is scoped to the shell version. Leave project code network-first.
   const assetsPath = new URL('assets/', self.registration.scope).pathname;
-  if (u.pathname.startsWith(assetsPath)) {
+  const vendor = u.pathname.startsWith(new URL('js/vendor/three/', self.registration.scope).pathname);
+  if (vendor || u.pathname.startsWith(assetsPath)) {
     let putPromise = null;
     const response = caches.open(V).then(async cache => {
       const cached = await cache.match(r);
       const storedAt = cached && Date.parse(cached.headers.get('date') || '');
       const forceRefresh = r.cache === 'reload' || r.cache === 'no-cache' || r.cache === 'no-store';
-      if (!forceRefresh && cached && Number.isFinite(storedAt) && Date.now() - storedAt < 86400000) return cached;
+      if (!forceRefresh && cached && (vendor || (Number.isFinite(storedAt) && Date.now() - storedAt < 86400000))) return cached;
       try {
         const res = await fetch(r);
         if (res.ok && r.cache !== 'no-store') {

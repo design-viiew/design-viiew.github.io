@@ -64,7 +64,7 @@
     {
       name: 'navigate_tour_room',
       title: 'Navigate Burj Al Waha 3D Tour Room',
-      description: 'Jump to one of the five walkable interior spaces (reception, kitchen, terrace, spa, cinema) or return to the 3D exterior tower view.',
+      description: 'Jump to one of the six walkable interior spaces (reception, kitchen, terrace, spa, bedroom, cinema) or return to the 3D exterior tower view.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -135,7 +135,7 @@
     {
       name: 'get_studio_catalog',
       title: 'Get Design View Studio Catalog',
-      description: 'Return Design View studio details, Burj Al Waha 40-floor tower specs, the five walkable apartment rooms, and starting USD pricing packages.',
+      description: 'Return Design View studio details, Burj Al Waha 40-floor tower specs, the six walkable apartment rooms, and starting USD pricing packages.',
       inputSchema: { type: 'object', properties: {} },
       outputSchema: {
         type: 'object',
@@ -261,7 +261,7 @@
         properties: {
           room: {
             type: 'string',
-            enum: ['reception', 'terrace', 'kitchen', 'spa', 'cinema'],
+            enum: ['reception', 'terrace', 'kitchen', 'spa', 'bedroom', 'cinema'],
             description: 'Room identifier to preview'
           }
         },

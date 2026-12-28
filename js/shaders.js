@@ -38,29 +38,12 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
   }
 
-  float hash3(vec3 p) {
-    p = fract(p * vec3(443.8975, 397.2973, 491.1871));
-    p += dot(p.zxy, p.yxz + 19.19);
-    return fract(p.x * p.y * p.z);
-  }
-
+  // Shared trilinear volume. Hermite interpolation retains smooth density gradients.
+  uniform highp sampler3D uField;
   float noise3D(vec3 p) {
-    vec3 i = floor(p);
     vec3 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float n000 = hash3(i + vec3(0.0, 0.0, 0.0));
-    float n100 = hash3(i + vec3(1.0, 0.0, 0.0));
-    float n010 = hash3(i + vec3(0.0, 1.0, 0.0));
-    float n110 = hash3(i + vec3(1.0, 1.0, 0.0));
-    float n001 = hash3(i + vec3(0.0, 0.0, 1.0));
-    float n101 = hash3(i + vec3(1.0, 0.0, 1.0));
-    float n011 = hash3(i + vec3(0.0, 1.0, 1.0));
-    float n111 = hash3(i + vec3(1.0, 1.0, 1.0));
-    float nx00 = mix(n000, n100, f.x);
-    float nx10 = mix(n010, n110, f.x);
-    float nx01 = mix(n001, n101, f.x);
-    float nx11 = mix(n011, n111, f.x);
-    return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
+    vec3 uv = (floor(p) + f*f*(3.0-2.0*f) + 0.5) / 64.0;
+    return textureLod(uField, uv, 0.0).r;
   }
 
   float fbm3(vec3 p) {
@@ -82,12 +65,12 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
   float cloudDensity3D(vec3 p, float cover) {
     float hFrac = clamp((p.y - 108.0) / 138.0, 0.0, 1.0);
     // Flat cumulus condensation base, billowing cauliflower dome top
-    float heightProfile = smoothstep(0.0, 0.18, hFrac) * smoothstep(1.0, 0.30, hFrac);
+    float heightProfile = smoothstep(0.0, 0.18, hFrac) * (1.0 - smoothstep(0.30, 1.0, hFrac));
     if (heightProfile < 0.004) return 0.0;
-    vec3 q = p * vec3(0.0034, 0.0082, 0.0034) + vec3(uTime * 0.011, 0.0, uTime * 0.005);
+    vec3 q = p * vec3(0.0082, 0.0112, 0.0082) + vec3(uTime * 0.011, 0.0, uTime * 0.005);
     float base = fbm3(q);
     float billow = 1.0 - abs(noise3D(q * 2.18 + vec3(2.4, 0.0, 1.7)) * 2.0 - 1.0);
-    float detail = noise3D(q * 3.8 - vec3(uTime * 0.018, 0.0, 0.0));
+    float detail = noise3D(q * 6.3 - vec3(uTime * 0.018, 0.0, 0.0));
     float d = mix(base, base * 0.62 + billow * 0.44, 0.50) * heightProfile - (1.0 - cover) * 0.48 - detail * 0.088;
     return max(0.0, d * 2.55);
   }
@@ -110,16 +93,16 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
     vec3 zenithDay     = vec3(0.13, 0.40, 0.80);
     vec3 horizDay      = vec3(0.82, 0.89, 0.96);
 
-    vec3 zenithSunset  = vec3(0.15, 0.28, 0.54);
-    vec3 midSunset     = vec3(0.64, 0.53, 0.63);
-    vec3 horizSunset   = vec3(0.96, 0.74, 0.54);
+    vec3 zenithSunset  = vec3(0.023, 0.058, 0.162);
+    vec3 midSunset     = vec3(0.12, 0.206, 0.36);
+    vec3 horizSunset   = vec3(0.82, 0.43, 0.29);
 
     vec3 zenithNight   = vec3(0.012, 0.028, 0.078);
     vec3 horizNight    = vec3(0.07, 0.12, 0.23);
 
     vec3 skyMorning = mix(horizMorning, zenithMorning, hPow);
     vec3 skyDay     = mix(horizDay, zenithDay, hPow);
-    vec3 skySunset  = mix(horizSunset, mix(midSunset, zenithSunset, smoothstep(0.10, 0.58, hAbove)), smoothstep(0.0, 0.25, hAbove));
+    vec3 skySunset  = mix(horizSunset, mix(midSunset, zenithSunset, smoothstep(0.04, 0.31, hAbove)), smoothstep(0.0, 0.118, hAbove));
     vec3 skyNight   = mix(horizNight, zenithNight, hPow);
 
     float wSum = max(0.001, morningW + dayW + sunsetW + nightW);
@@ -129,7 +112,7 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
     // Seamless below-horizon atmospheric aerial haze (eliminates hard ground-to-sky horizon seam!)
     if (h < 0.0) {
       vec3 groundMist = mix(horizCol * vec3(0.76, 0.78, 0.76), vec3(0.03, 0.05, 0.10), nightW * 0.85);
-      col = mix(horizCol, groundMist, smoothstep(0.0, -0.14, h));
+      col = mix(horizCol, groundMist, 1.0 - smoothstep(-0.14, 0.0, h));
     }
 
     // Physical solar disc + Corona Mie forward-scattering aureole
@@ -137,8 +120,8 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
     float sunAmt = max(0.0, dot(dir, sDir));
     float sunVis = (1.0 - nightW * 0.95) * (uWeather > 1.5 ? 0.14 : 1.0);
     vec3 sunWarm = mix(vec3(1.0, 0.96, 0.88), vec3(1.0, 0.74, 0.45), sunsetW);
-    col += sunWarm * pow(sunAmt, 4.2) * 0.26 * sunVis;
-    col += sunWarm * pow(sunAmt, 34.0) * 0.46 * sunVis;
+    col += sunWarm * pow(sunAmt, 5.4) * 0.14 * sunVis;
+    col += sunWarm * pow(sunAmt, 46.0) * 0.40 * sunVis;
     col += vec3(1.0, 0.97, 0.90) * smoothstep(0.9984, 0.9997, sunAmt) * 2.1 * sunVis;
 
     // FULL-ALTITUDE 3D RAYMARCHED VOLUMETRIC CLOUDS (works from ABOVE, INSIDE, and BELOW the cloud slab!)
@@ -159,9 +142,9 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
     float tMin = max(8.0, tEnter);
     float tMax = min(1320.0, tExit);
 
-    if (tMax > tMin + 4.0 && dir.y > -0.18) {
-      float cover = uWeather > 1.5 ? 0.76 : (uWeather > 0.5 ? 0.60 : 0.47);
-      const int STEPS = 7;
+    if (tMax > tMin + 4.0 && dir.y > -0.16 && tMin < 1300.0) {
+      float cover = uWeather > 1.5 ? 0.76 : (uWeather > 0.5 ? 0.60 : 0.085);
+      const int STEPS = 10;
       float dt = (tMax - tMin) / float(STEPS);
       float jitter = ign(gl_FragCoord.xy) * dt;
 
@@ -169,8 +152,8 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
       vec3 scattered = vec3(0.0);
       float phase = mix(hgPhase(sunAmt, 0.62), hgPhase(sunAmt, -0.24), 0.28) * 3.85;
 
-      vec3 sunCol = mix(vec3(1.10, 1.02, 0.94), vec3(1.34, 0.84, 0.50), sunsetW) * sunVis;
-      vec3 ambCol = mix(vec3(0.46, 0.57, 0.74), vec3(0.28, 0.28, 0.44), sunsetW);
+      vec3 sunCol = mix(vec3(1.10, 1.02, 0.94), vec3(1.27, 0.67, 0.36), sunsetW) * sunVis;
+      vec3 ambCol = mix(vec3(0.46, 0.57, 0.74), vec3(0.105, 0.14, 0.218), sunsetW);
       ambCol = mix(ambCol, vec3(0.04, 0.07, 0.14), nightW);
       if (uWeather > 1.5) { ambCol *= 0.52; sunCol *= 0.26; }
 
@@ -187,7 +170,7 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
           float powder = 1.0 - exp(-dens * 3.6);
           float hLight = smoothstep(yBot, yTop - 18.0, pos.y);
           vec3 baseAmb = ambCol * (0.62 + 0.52 * hLight);
-          vec3 lightIn = baseAmb + sunCol * beer * (0.46 + 0.90 * powder) * (0.50 + phase) + boltCol * (0.68 + 0.62 * powder);
+          vec3 lightIn = baseAmb + sunCol * beer * (0.46 + 0.90 * powder) * (0.44 + phase * 0.71) + boltCol * (0.68 + 0.62 * powder);
           float stepExt = exp(-dens * dt * 0.032);
           scattered += transmittance * (1.0 - stepExt) * lightIn;
           transmittance *= stepExt;
@@ -202,6 +185,15 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
       float cloudVis = horizonFade * distFade * (uWeather > 0.5 ? 0.96 : 0.88);
       float cloudAlpha = (1.0 - transmittance) * cloudVis;
       col = col * (1.0 - cloudAlpha) + scattered * cloudVis;
+    }
+
+    // High cirrus catches the last light above the denser cumulus layer.
+    if (h > 0.015 && uWeather < 1.5) {
+      vec2 wind = vec2(uTime * 0.012, uTime * 0.003);
+      vec2 q = dir.xz / (h + 0.12) + wind;
+      float wisps = fbm3(vec3(q * vec2(1.62, 5.8), 4.8));
+      float veil = smoothstep(0.52,0.82,wisps) * smoothstep(0.015,0.13,h);
+      col = mix(col, mix(vec3(0.86,0.90,1.),vec3(1.,0.66,0.46),sunsetW), veil * .46 * (1.-nightW));
     }
 
     // Crisp twilight/night stars
@@ -338,23 +330,12 @@ export const CLOUD_BANK_FRAGMENT_SHADER = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vWorldPos;
 
-  float hash3(vec3 p) {
-    p = fract(p * vec3(443.8975, 397.2973, 491.1871));
-    p += dot(p.zxy, p.yxz + 19.19);
-    return fract(p.x * p.y * p.z);
-  }
-
+  // Shared trilinear volume. Hermite interpolation retains smooth density gradients.
+  uniform highp sampler3D uField;
   float noise3D(vec3 p) {
-    vec3 i = floor(p);
     vec3 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x),
-          mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
-      mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x),
-          mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y),
-      f.z
-    );
+    vec3 uv = (floor(p) + f*f*(3.0-2.0*f) + 0.5) / 64.0;
+    return textureLod(uField, uv, 0.0).r;
   }
 
   float cumulus3D(vec3 p) {
@@ -377,7 +358,7 @@ export const CLOUD_BANK_FRAGMENT_SHADER = /* glsl */ `
     if (radial > 1.0) return 0.0;
 
     // Ultra-soft feathered volumetric radial envelope (ZERO billboard edges!)
-    float baseMask = pow(smoothstep(1.0, 0.08, radial), 1.25);
+    float baseMask = pow((1.0 - smoothstep(0.08, 1.0, radial)), 1.25);
     vec3 q = wPos * 0.024 + vec3(uTime * 0.022 + uSeed * 3.7, uSeed * 1.9, uTime * 0.011);
     float shape = cumulus3D(q);
     float fineErode = noise3D(q * 3.2 - vec3(uTime * 0.036, 0.0, 0.0));

@@ -27,6 +27,7 @@ const rooms = [
   ['terrace', 'Sky Terrace'],
   ['kitchen', 'Oak Kitchen'],
   ['spa', 'Private Spa'],
+  ['bedroom', 'Master Suite'],
   ['cinema', 'Home Cinema']
 ];
 let current = Math.max(0, rooms.findIndex(([id]) => id === url.searchParams.get('view')));
@@ -74,24 +75,37 @@ function showRoom(index, forceHydrate = true) {
   $('#room').textContent = name;
   $('#enter').href = 'tour.html#/room=' + id;
   $('#counter').textContent = '0' + (current + 1);
-  $('.track i').style.width = (current + 1) * 20 + '%';
+  $('.track i').style.width = (current + 1) * 100 / rooms.length + '%';
   thumbs.forEach((b, i) => b.setAttribute('aria-pressed', i === current));
 }
 showRoom(current, false);
-// Keep startup truly featherlight (0 KB of room images until the visitor actually scrolls down!).
-const onFirstScroll = () => {
-  if (window.scrollY > 40) {
-    window.removeEventListener('scroll', onFirstScroll);
-    hydrateRooms();
+// Wait until the live tower has its final scroll height before observing the rooms.
+function observeMedia() {
+  const gallery = all('img[data-src]').filter(img => !img.closest('#rooms'));
+  const roomsPanel = $('#rooms');
+  const reveal = element => {
+    if (element === roomsPanel) return hydrateRooms();
+    if (!element.dataset.src) return;
+    element.src = element.dataset.src;
+    element.removeAttribute('data-src');
+  };
+  if (!('IntersectionObserver' in window)) {
+    [roomsPanel,...gallery].forEach(reveal);
+    return;
   }
-};
-if (window.scrollY > 40 || location.hash === '#rooms') {
-  hydrateRooms();
-} else {
-  window.addEventListener('scroll', onFirstScroll, { passive: true });
-  document.querySelector('a[href="#rooms"]')?.addEventListener('click', hydrateRooms, { once: true });
-  $('#rooms')?.addEventListener('pointerenter', hydrateRooms, { once: true, passive: true });
+  const io = new IntersectionObserver(entries => {
+    for (const entry of entries) if (entry.isIntersecting) {
+      io.unobserve(entry.target);
+      reveal(entry.target);
+    }
+  }, {rootMargin:'380px 0px'});
+  [roomsPanel,...gallery].forEach(el => io.observe(el));
 }
+all('a[href="#rooms"]').forEach(a => a.addEventListener('click',hydrateRooms,{once:true}));
+if (location.hash === '#rooms' || url.searchParams.has('stills')) hydrateRooms();
+if (document.documentElement.classList.contains('loading-tower')) {
+  window.addEventListener('dv:intro-dismiss',observeMedia,{once:true});
+} else observeMedia();
 $('#next').onclick = () => showRoom(current + 1);
 $('#prev').onclick = () => showRoom(current - 1);
 

@@ -80,7 +80,7 @@ article b{font-weight:500;color:#8c6544}
 .amount{margin-top:auto;font-size:34px}
 .estimate{grid-template-columns:1.3fr 1fr;align-items:start;margin-top:44px}
 label{cursor:pointer;display:flex;align-items:center;gap:15px;padding:20px 0;border-bottom:1px solid rgba(255,255,255,.20)}
-input[type="checkbox"]{accent-color:#3d74ff;width:19px;height:19px;flex:none}
+input[type="checkbox"]{accent-color:#9b4429;width:19px;height:19px;flex:none}
 label b{margin-left:auto;font-weight:500;color:#ffe0b9}
 aside{background:#33312b;border-radius:16px;padding:34px}
 output{display:block;font-size:58px;line-height:1.35}
@@ -103,9 +103,9 @@ textarea{font:inherit;width:100%;padding:12px 14px;margin:14px 0;resize:vertical
 @media(max-width:1000px){
   nav{display:none}
   #menu{display:inline-grid;place-items:center;font-size:22px}
-  nav.open{display:grid;gap:6px;position:absolute;top:calc(100% + 8px);right:0;min-width:224px;max-width:calc(100vw - 28px);background:rgba(15,16,22,.96);border:1px solid rgba(154,197,255,.32);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);padding:14px 16px;border-radius:18px;box-shadow:0 24px 56px rgba(0,0,0,.72);z-index:95}
+  nav.open{display:grid;gap:6px;position:absolute;top:calc(100% + 8px);right:0;min-width:224px;max-width:calc(100vw - 28px);background:rgba(15,16,22,.96);border:1px solid rgba(235,184,153,.32);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);padding:14px 16px;border-radius:18px;box-shadow:0 24px 56px rgba(0,0,0,.72);z-index:95}
   nav.open a{padding:11px 12px;border-radius:10px;font-size:15px;font-weight:500;color:#f4eee4;display:block}
-  nav.open a:hover{background:rgba(61,116,255,.22);text-decoration:none}
+  nav.open a:hover{background:rgba(166,73,45,.22);text-decoration:none}
   .caption .eyebrow,.track,#counter,.controls{font-size:0}
   .track,#counter{display:none}
   .strip{flex:1;justify-content:end}
@@ -157,4 +157,4 @@ textarea{font:inherit;width:100%;padding:12px 14px;margin:14px 0;resize:vertical
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*{transition:none!important}}
 @media(min-width:761px) and (max-width:1000px){.caption .eyebrow{display:none}}
 .tower-link{display:inline-block;margin-top:24px;color:#ffe0b9;text-decoration:underline;text-underline-offset:6px}
-button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid #68a0ff;outline-offset:3px}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid #dc936f;outline-offset:3px}

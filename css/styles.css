@@ -10,8 +10,8 @@
   --ink: #F5F1EA;
   --ink-muted: rgba(245, 241, 234, 0.65);
   --amber: #efc89e;
-  --cobalt: #3D74FF;
-  --cobalt-bright: #68A0FF;
+  --cobalt: #9b4429;
+  --cobalt-bright: #dc936f;
   --glass: rgba(14, 14, 18, 0.76);
   --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-arch: cubic-bezier(0.22, 1, 0.36, 1);
@@ -27,7 +27,7 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
-::selection { background: rgba(61, 116, 255, 0.35); color: #FFFFFF; }
+::selection { background: rgba(166,73,45, 0.35); color: #FFFFFF; }
 .serif { font-family: 'Cormorant Garamond', Georgia, serif; }
 .mono  { font-family: 'JetBrains Mono', ui-monospace, monospace; }
 
@@ -90,7 +90,7 @@ html, body {
 .preloader-line-fill {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, #3D74FF, #68A0FF, #F5DFB8);
+  background: linear-gradient(90deg, #9b4429, #dc936f, #F5DFB8);
   transform-origin: left center;
   transform: scaleX(0);
   transition: transform 0.25s ease-out;
@@ -121,8 +121,8 @@ html, body {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #68A0FF;
-  box-shadow: 0 0 10px #3D74FF;
+  background: #dc936f;
+  box-shadow: 0 0 10px #9b4429;
 }
 
 .film-grain {
@@ -292,11 +292,11 @@ body.clean-hud #restore-hud-btn { display: inline-flex; }
   transform: translateY(-1px);
 }
 .hud-btn.active {
-  background: linear-gradient(135deg, #68A0FF 0%, #2558E8 100%);
-  border-color: rgba(154, 197, 255, 0.78);
+  background: linear-gradient(135deg, #dc936f 0%, #8c3c25 100%);
+  border-color: rgba(235,184,153, 0.78);
   color: #FFFFFF;
   font-weight: 600;
-  box-shadow: 0 0 22px rgba(61, 116, 255, 0.38);
+  box-shadow: 0 0 22px rgba(166,73,45, 0.38);
 }
 .hud-btn.water-active {
   background: linear-gradient(135deg, #38BDF8 0%, #0284C7 100%);
@@ -305,9 +305,9 @@ body.clean-hud #restore-hud-btn { display: inline-flex; }
   font-weight: 600;
 }
 .hud-btn.cyan-active {
-  background: rgba(61, 116, 255, 0.24);
-  border-color: #68A0FF;
-  color: #E8F2FF;
+  background: rgba(166,73,45, 0.24);
+  border-color: #dc936f;
+  color: #f8ede1;
 }
 .quote-pill {
   background: #f4efe6 !important;
@@ -317,7 +317,7 @@ body.clean-hud #restore-hud-btn { display: inline-flex; }
   font-weight: 600;
 }
 .quote-pill:hover {
-  background: linear-gradient(135deg, #68A0FF, #2558E8) !important;
+  background: linear-gradient(135deg, #dc936f, #8c3c25) !important;
   color: #ffffff !important;
 }
 
@@ -360,7 +360,7 @@ body.clean-hud #restore-hud-btn { display: inline-flex; }
 .orbit-center { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .orbit-meta { display: flex; align-items: center; gap: 8px; font-size: 9.5px; color: #efc89e; }
 #orbit-deg-readout { font-weight: 600; color: #f5dfb8; }
-#orbit-slider { width: 138px; accent-color: #68A0FF; cursor: grab; }
+#orbit-slider { width: 138px; accent-color: #dc936f; cursor: grab; }
 
 /* Sleek Minimal Bottom-Left Exterior Action Bar (NO blocking editorial wall!) */
 #exterior-editorial {
@@ -395,8 +395,8 @@ body.clean-hud #restore-hud-btn { display: inline-flex; }
   pointer-events: auto;
 }
 .shell-lbl { font-size: 9.5px; color: #f1d6ac; }
-.shell-lbl.accent { color: #68A0FF; }
-#room-shell-slider { width: 148px; accent-color: #68A0FF; }
+.shell-lbl.accent { color: #dc936f; }
+#room-shell-slider { width: 148px; accent-color: #dc936f; }
 
 /* Interior HUD Container */
 #interior-hud {
@@ -447,8 +447,8 @@ body.clean-hud #restore-hud-btn { display: inline-flex; }
 }
 #walk-reticle.active {
   transform: scale(1.9);
-  background: #3D74FF;
-  box-shadow: 0 0 14px #68A0FF;
+  background: #9b4429;
+  box-shadow: 0 0 14px #dc936f;
 }
 
 /* Walk-By Appliance Prompt Pill */
@@ -462,7 +462,7 @@ body.clean-hud #restore-hud-btn { display: inline-flex; }
   border-radius: 12px;
   background: rgba(8, 11, 20, 0.90);
   backdrop-filter: blur(20px);
-  border: 1px solid rgba(96, 165, 250, 0.72);
+  border: 1px solid rgba(216,136,100, 0.72);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
   display: flex;
   align-items: center;
@@ -519,9 +519,9 @@ body.clean-hud #restore-hud-btn { display: inline-flex; }
   transition: all 0.15s ease;
 }
 .walk-key:hover, .walk-key.pressed {
-  background: #3D74FF;
+  background: #9b4429;
   color: #FFFFFF;
-  border-color: #9AC5FF;
+  border-color: #f3c4a8;
   font-weight: 600;
 }
 
@@ -608,7 +608,7 @@ button, a, .hud-btn, .room-tab, .walk-key {
   cursor: pointer;
   transition: fill 0.2s ease, stroke 0.2s ease;
 }
-.radar-room:hover { fill: rgba(61, 116, 255, 0.24); stroke: #68A0FF; }
+.radar-room:hover { fill: rgba(166,73,45, 0.24); stroke: #dc936f; }
 .radar-room.active { fill: rgba(239, 200, 158, 0.34); stroke: #efc89e; stroke-width: 1.4; }
 
 @media (max-width: 1520px) {

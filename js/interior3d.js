@@ -8,8 +8,7 @@
 
 import * as THREE from 'three';
 import { buildGarden } from './sky-garden.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { createComposer, setSamples, ultraPixelRatio } from './scene-pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -321,13 +320,13 @@ export class WalkablePenthouseEngine {
       antialias: false,
       powerPreference: 'high-performance'
     });
-    let savedQ = 'smooth';
-    try { if (localStorage.getItem('dv-quality') === 'ultra') savedQ = 'ultra'; } catch (_) {}
+    let savedQ = 'ultra';
+    try { if (localStorage.getItem('dv-render-mode') === 'smooth') savedQ = 'smooth'; } catch (_) {}
     this.qualityMode = savedQ;
     const isSmooth = savedQ === 'smooth';
     const dpr = isSmooth
       ? Math.min(window.devicePixelRatio || 1, 1.0)
-      : Math.min(window.devicePixelRatio || 1, isMob ? 1.2 : 1.5);
+      : ultraPixelRatio(isMob);
     this.dpr = dpr;
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h);
@@ -354,19 +353,17 @@ export class WalkablePenthouseEngine {
     const rtH = Math.max(1, Math.floor(h * dpr));
     this.msaaTarget = new THREE.WebGLRenderTarget(rtW, rtH, {
       type: THREE.HalfFloatType,
+      resolveDepthBuffer: false,
       samples: isWebGL2 ? (isSmooth ? 0 : (isMob ? 2 : 4)) : 0
     });
-    this.composer = new EffectComposer(this.renderer, this.msaaTarget);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.07, 0.36, 1.35);
     this.bloomPass.enabled = !isSmooth;
-    this.composer.addPass(this.bloomPass);
 
     this.hdrPrePass = new ShaderPass(CORONA_HDR_PRETONEMAP_SHADER);
     this.hdrPrePass.uniforms.uResolution.value = [rtW, rtH];
     this.hdrPrePass.uniforms.uHighlightCompress.value = 2.25;
     this.hdrPrePass.uniforms.uGlare.value = isSmooth ? 0.04 : 0.08;
-    this.composer.addPass(this.hdrPrePass);
+    this.composer = createComposer(this, w, h);
 
     this.composer.addPass(new OutputPass());
 
@@ -426,16 +423,19 @@ export class WalkablePenthouseEngine {
       this._texPromises.push(new Promise((res) => { done = res; }));
       return loader.load(
         url,
-        (tex) => { try { onLoad?.(tex); } finally { done(); } },
+        async (tex) => { try { await onLoad?.(tex); } catch (err) { console.warn("Surface details unavailable", err); } finally { done(); } },
         undefined,
         () => done()
       );
     };
 
     // 1. Corona Vein-Cut Roman Travertine PBR (unified .webp — true roughness=1.0 when roughnessMap attached!)
-    this.travTex = trackTex('assets/corona-travertine.webp', (tex) => {
-      const pbrW = deriveCoronaPBRMaps(tex.image, { strength: 2.35, roughMin: 0.40, roughMax: 0.80, repeat: [2, 1.5], anisotropy: maxAniso });
-      const pbrF = deriveCoronaPBRMaps(tex.image, { strength: 2.0, roughMin: 0.38, roughMax: 0.76, repeat: [5, 5], anisotropy: maxAniso });
+    this.travTex = trackTex('assets/corona-travertine.webp', async (tex) => {
+      this.travFloorTex.needsUpdate = true;
+      const [pbrW, pbrF] = await Promise.all([
+        deriveCoronaPBRMaps(tex.image, { strength: 2.35, roughMin: 0.40, roughMax: 0.80, repeat: [2, 1.5], anisotropy: maxAniso }),
+        deriveCoronaPBRMaps(tex.image, { strength: 2.0, roughMin: 0.38, roughMax: 0.76, repeat: [5, 5], anisotropy: maxAniso })
+      ]);
       if (this.mats?.travertine) {
         this.mats.travertine.normalMap = pbrW.normalMap;
         this.mats.travertine.roughnessMap = pbrW.roughnessMap;
@@ -461,15 +461,16 @@ export class WalkablePenthouseEngine {
     this.travTex.anisotropy = maxAniso;
     this.travTex.colorSpace = THREE.SRGBColorSpace;
 
-    this.travFloorTex = loader.load('assets/corona-travertine.webp');
+    this.travFloorTex = this.travTex.clone();
     this.travFloorTex.wrapS = this.travFloorTex.wrapT = THREE.MirroredRepeatWrapping;
     this.travFloorTex.anisotropy = maxAniso;
     this.travFloorTex.colorSpace = THREE.SRGBColorSpace;
     this.travFloorTex.repeat.set(5, 5);
 
     // 2. Corona Wide-Plank European White Oak PBR (.webp — calibrated satin oil, zero wet plastic!)
-    this.oakFloorTex = trackTex('assets/corona-oak-plank.webp', (tex) => {
-      const pbr = deriveCoronaPBRMaps(tex.image, { strength: 2.35, roughMin: 0.34, roughMax: 0.74, repeat: [5.5, 5.5], anisotropy: maxAniso });
+    this.oakFloorTex = trackTex('assets/corona-oak-plank.webp', async (tex) => {
+      this.oakMillworkTex.needsUpdate = true;
+      const pbr = await deriveCoronaPBRMaps(tex.image, { strength: 2.35, roughMin: 0.34, roughMax: 0.74, repeat: [5.5, 5.5], anisotropy: maxAniso });
       if (this.mats?.oakFloor) {
         this.mats.oakFloor.normalMap = pbr.normalMap;
         this.mats.oakFloor.roughnessMap = pbr.roughnessMap;
@@ -483,7 +484,7 @@ export class WalkablePenthouseEngine {
     this.oakFloorTex.anisotropy = maxAniso;
     this.oakFloorTex.colorSpace = THREE.SRGBColorSpace;
 
-    this.oakMillworkTex = loader.load('assets/corona-oak-plank.webp');
+    this.oakMillworkTex = this.oakFloorTex.clone();
     this.oakMillworkTex.wrapS = THREE.MirroredRepeatWrapping;
     this.oakMillworkTex.wrapT = THREE.MirroredRepeatWrapping;
     this.oakMillworkTex.repeat.set(1.4, 2.2);
@@ -2773,7 +2774,7 @@ export class WalkablePenthouseEngine {
       bedGroup.add(panel);
     }
 
-    // Crisp Linen Mattress + Plump Layered Duvet + Draped Espresso Velvet Foot Throw Blanket
+    // Crisp Linen Mattress + Plump Layered Duvet + Draped Linen Throw
     const mattress = new THREE.Mesh(makeRoundedSlabGeo(2.04, 2.12, 0.28, 0.10, 0.05), this.mats.sandPillow);
     mattress.position.set(0, 0.30, 0.04);
     mattress.castShadow = mattress.receiveShadow = true;
@@ -2783,7 +2784,24 @@ export class WalkablePenthouseEngine {
     const cuff = new THREE.Mesh(makeRoundedSlabGeo(2.16, 0.32, 0.075, 0.06, 0.025), this.mats.linenPillow);
     cuff.position.set(0, 0.56, 0.36);
     cuff.castShadow = cuff.receiveShadow = true;
-    const throwBlanket = new THREE.Mesh(makeRoundedSlabGeo(2.22, 0.56, 0.18, 0.10, 0.045), this.mats.espressoPillow);
+    // A continuous woven throw curls around the bed edge; fine folds catch grazing light.
+    const weave = this.mats.linenPillow.clone();
+    weave.color.setHex(0xa55736);
+    weave.sheenColor.setHex(0xd08a66);
+    weave.side = THREE.DoubleSide;
+    const fabric = new THREE.PlaneGeometry(2.82, .62, 112, 28);
+    const points = fabric.attributes.position;
+    for (let i=0; i<points.count; i++) {
+      const x = points.getX(i), z = points.getY(i);
+      const fall = Math.max(0, Math.abs(x)-1.02);
+      const bend = Math.min(Math.PI/2, fall/.11);
+      const fold = .014*Math.sin(22*x+5*z)+.008*Math.sin(36*x-13*z)+.009*Math.sin(16*z+3*x);
+      points.setXYZ(i, Math.sign(x)*(Math.min(1.02, Math.abs(x))+(.11+fold)*Math.sin(bend)),
+        .186 + fold*Math.cos(bend) - .11*(1-Math.cos(bend)) - Math.max(0,fall-.11*Math.PI/2),
+        -z + .018*Math.cos(8*x));
+    }
+    fabric.computeVertexNormals();
+    const throwBlanket = new THREE.Mesh(fabric, weave);
     throwBlanket.position.set(0, 0.46, -0.78);
     throwBlanket.castShadow = throwBlanket.receiveShadow = true;
     bedGroup.add(mattress, duvet, cuff, throwBlanket);
@@ -2817,7 +2835,10 @@ export class WalkablePenthouseEngine {
     makeSoftBedPillow(0.76, 0.22, 0.50, 0.08,  0.46, 0.80, 0.96, -0.22, -0.03, this.mats.linenPillow);
     makeSoftBedPillow(0.64, 0.18, 0.42, 0.07, -0.44, 0.74, 0.76, -0.34, 0.06, this.mats.boucleCream);
     makeSoftBedPillow(0.64, 0.18, 0.42, 0.07,  0.44, 0.74, 0.76, -0.34, -0.06, this.mats.boucleCream);
-    makeSoftBedPillow(0.56, 0.14, 0.28, 0.06,  0.00, 0.68, 0.58, -0.32, 0.00, this.mats.espressoPillow);
+    const inkVelvet = this.mats.espressoPillow.clone();
+    inkVelvet.color.setHex(0x232e4b);
+    inkVelvet.sheenColor.setHex(0x596988);
+    makeSoftBedPillow(0.56, 0.14, 0.28, 0.06,  0.00, 0.68, 0.58, -0.32, 0.00, inkVelvet);
 
     this.scene.add(bedGroup);
     this._addShadowDecal(11.55, 7.60, 3.05, 2.95, bedRugTop, 0.48);
@@ -3731,7 +3752,7 @@ export class WalkablePenthouseEngine {
 
   setAdaptiveDpr(nextDpr) {
     const isMob = window.matchMedia && (window.matchMedia('(pointer:coarse)').matches || window.innerWidth < 820);
-    const maxCap = this.qualityMode === 'smooth' ? 1.0 : (isMob ? 1.2 : 1.5);
+    const maxCap = this.qualityMode === 'smooth' ? 1.0 : ultraPixelRatio(isMob);
     const clamped = THREE.MathUtils.clamp(nextDpr, 0.75, maxCap);
     if (Math.abs(clamped - this.dpr) < 0.04) return;
     this.dpr = clamped;
@@ -3751,7 +3772,10 @@ export class WalkablePenthouseEngine {
     this.qualityMode = smooth ? 'smooth' : 'ultra';
     this.dpr = smooth
       ? Math.min(window.devicePixelRatio || 1, 1.0)
-      : Math.min(window.devicePixelRatio || 1, isMob ? 1.2 : 1.5);
+      : ultraPixelRatio(isMob);
+    // Changing the DPR alone does not update MSAA on the composer's buffers.
+    const samples = smooth ? 0 : (isMob ? 2 : 4);
+    setSamples(this.msaaTarget, samples);
     if (this.bloomPass) this.bloomPass.enabled = !smooth;
     if (this.hdrPrePass && this.hdrPrePass.uniforms.uGlare) {
       this.hdrPrePass.uniforms.uGlare.value = smooth ? 0.04 : 0.08;
@@ -3774,8 +3798,6 @@ export class WalkablePenthouseEngine {
     this.renderer.setSize(w, h);
     const rtW = Math.max(1, Math.floor(w * dpr));
     const rtH = Math.max(1, Math.floor(h * dpr));
-    if (this.msaaTarget) this.msaaTarget.setSize(rtW, rtH);
-    if (this.composer && this.composer.setPixelRatio) this.composer.setPixelRatio(dpr);
     this.composer.setSize(w, h);
     if (this.hdrPrePass) this.hdrPrePass.uniforms.uResolution.value = [rtW, rtH];
     if (this.vfbPass) this.vfbPass.uniforms.uResolution.value = [rtW, rtH];

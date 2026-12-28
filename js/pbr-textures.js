@@ -280,86 +280,57 @@ function smoothstepJS(edge0, edge1, x) {
 // ============================================================================
 // 3. PIXEL-ACCURATE SOBEL NORMAL & ROUGHNESS DERIVATION FROM CORONA 8K PHOTOS
 // ============================================================================
-export function deriveCoronaPBRMaps(image, {
-  strength = 2.0,
-  roughMin = 0.18,
-  roughMax = 0.74,
-  invertRoughness = true,
-  repeat = [1, 1],
-  rotation = 0,
-  anisotropy = 8
+import { bakeSurface } from './surface-maps.js';
+
+const sourcePixels = new WeakMap();
+async function surfaceData(job) {
+  let worker;
+  try {
+    worker = new Worker(new URL('./surface-maps.js', import.meta.url), {type:'module'});
+    return await new Promise((resolve, reject) => {
+      worker.onmessage = event => resolve(event.data);
+      worker.onerror = reject;
+      worker.onmessageerror = reject;
+      worker.postMessage(job);
+    });
+  } catch {
+    return bakeSurface(job.src, job.size, job);
+  } finally {
+    worker?.terminate();
+  }
+}
+
+export async function deriveCoronaPBRMaps(image, {
+  strength = 2, roughMin = .18, roughMax = .74, invertRoughness = true,
+  repeat = [1,1], rotation = 0, anisotropy = 8
 } = {}) {
-  const size = 512;
-  const srcCan = document.createElement('canvas');
-  srcCan.width = srcCan.height = size;
-  const sCtx = srcCan.getContext('2d');
-  sCtx.drawImage(image, 0, 0, size, size);
-  const src = sCtx.getImageData(0, 0, size, size).data;
-
-  const lum = new Float32Array(size * size);
-  let mean = 0;
-  for (let i = 0; i < size * size; i++) {
-    const p = i * 4;
-    const v = (src[p] * 0.299 + src[p + 1] * 0.587 + src[p + 2] * 0.114) / 255;
-    lum[i] = v;
-    mean += v;
+  const size = 1024;
+  // Wall and floor share the decoded stone and a single source readback.
+  let src = sourcePixels.get(image);
+  if (!src) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d', {willReadFrequently:true});
+    ctx.drawImage(image, 0, 0, size, size);
+    src = ctx.getImageData(0,0,size,size).data;
+    sourcePixels.set(image,src);
+    queueMicrotask(() => sourcePixels.delete(image));
   }
-  mean /= (size * size);
-
-  const nCan = document.createElement('canvas'); nCan.width = nCan.height = size;
-  const nCtx = nCan.getContext('2d');
-  const nImg = nCtx.createImageData(size, size);
-  const nd = nImg.data;
-
-  const rCan = document.createElement('canvas'); rCan.width = rCan.height = size;
-  const rCtx = rCan.getContext('2d');
-  const rImg = rCtx.createImageData(size, size);
-  const rd = rImg.data;
-
-  const mask = size - 1;
-  const at = (x, y) => lum[(y & mask) * size + (x & mask)];
-
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const tl = at(x - 1, y - 1), t = at(x, y - 1), tr = at(x + 1, y - 1);
-      const l = at(x - 1, y), c = at(x, y), r = at(x + 1, y);
-      const bl = at(x - 1, y + 1), b = at(x, y + 1), br = at(x + 1, y + 1);
-
-      const gx = (tr + 2 * r + br) - (tl + 2 * l + bl);
-      const gy = (bl + 2 * b + br) - (tl + 2 * t + tr);
-      let nx = -gx * strength;
-      let ny = -gy * strength;
-      const invLen = 1.0 / (Math.sqrt(nx * nx + ny * ny + 1.0) || 1.0);
-      nx *= invLen; ny *= invLen; const nz = invLen;
-
-      const idx = (y * size + x) << 2;
-      nd[idx] = Math.round((nx * 0.5 + 0.5) * 255);
-      nd[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
-      nd[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
-      nd[idx + 3] = 255;
-
-      // High-contrast tactile roughness: dark seams/pores -> matte; polished flats/veins -> satin sheen
-      const edgeRough = Math.min(1, Math.sqrt(gx * gx + gy * gy) * 1.8);
-      const stretched = THREE.MathUtils.clamp(0.5 + (c - mean) * 1.85, 0, 1);
-      const base = invertRoughness ? (1.0 - stretched) : stretched;
-      const rv = THREE.MathUtils.clamp(roughMin + (base * 0.62 + edgeRough * 0.38) * (roughMax - roughMin), 0.06, 0.98);
-      const rb = Math.round(rv * 255);
-      rd[idx] = rd[idx + 1] = rd[idx + 2] = rb;
-      rd[idx + 3] = 255;
-    }
-  }
-  nCtx.putImageData(nImg, 0, 0);
-  rCtx.putImageData(rImg, 0, 0);
-
-  const setup = (can) => {
-    const tex = new THREE.CanvasTexture(can);
+  const {nd,rd} = await surfaceData({src,size,strength,roughMin,roughMax,invertRoughness});
+  const texture = (data, format) => {
+    const tex = new THREE.DataTexture(data, size, size, format);
+    tex.flipY = true;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
     tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping;
-    tex.repeat.set(repeat[0], repeat[1]);
+    tex.repeat.set(...repeat);
     tex.rotation = rotation;
     tex.anisotropy = anisotropy;
+    tex.needsUpdate = true;
     return tex;
   };
-  return { normalMap: setup(nCan), roughnessMap: setup(rCan) };
+  return {normalMap:texture(nd, THREE.RGBAFormat), roughnessMap:texture(rd, THREE.RGFormat)};
 }
 
 // ============================================================================
@@ -491,13 +462,21 @@ export function createOliveFoliageClusterTexture() {
     ctx.rotate(rot);
     ctx.fillStyle = `rgb(${r},${g},${b})`;
     ctx.beginPath();
-    ctx.ellipse(0, 0, lw * 0.5, lh * 0.5, 0, 0, Math.PI * 2);
+    ctx.moveTo(-lw * .5,0);
+    ctx.quadraticCurveTo(-lw * .06,-lh,lw * .5,0);
+    ctx.quadraticCurveTo(lw * .03,lh * .88,-lw * .5,0);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-lw*.5,0);
+    ctx.quadraticCurveTo(-lw*.06,-lh,lw*.5,0);
+    ctx.quadraticCurveTo(0,-lh*.15,-lw*.5,0);
+    ctx.fillStyle = 'rgba(213,217,166,.19)';
     ctx.fill();
     ctx.strokeStyle = `rgba(${Math.min(255, r + 38)},${Math.min(255, g + 42)},${Math.min(255, b + 20)},0.60)`;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(-lw * 0.38, 0);
-    ctx.lineTo(lw * 0.38, 0);
+    ctx.quadraticCurveTo(0,-lh*.15,lw*.38,0);
     ctx.stroke();
     ctx.restore();
   }
@@ -935,9 +914,9 @@ export function createBrushedCopperMaps() {
   const aCan = document.createElement('canvas'); aCan.width = aCan.height = size;
   const aCtx = aCan.getContext('2d');
   const grad = aCtx.createLinearGradient(0, 0, size, size);
-  grad.addColorStop(0.0, '#BD7E56');
-  grad.addColorStop(0.5, '#A26440');
-  grad.addColorStop(1.0, '#844D2F');
+  grad.addColorStop(0.0, '#C7AF94');
+  grad.addColorStop(0.5, '#AB9075');
+  grad.addColorStop(1.0, '#917662');
   aCtx.fillStyle = grad;
   aCtx.fillRect(0, 0, size, size);
 
@@ -1267,64 +1246,6 @@ export function createGolfTurfTexture() {
   return tex;
 }
 
-export function createPalmFrondTexture() {
-  const w = 256, h = 512;
-  const rng = mulberry32(417);
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, w, h);
-
-  // Rich olive-brown central rachis rib tapering cleanly to the tip
-  const stemGrad = ctx.createLinearGradient(0, h, 0, 0);
-  stemGrad.addColorStop(0, '#3D381F');
-  stemGrad.addColorStop(0.5, '#354822');
-  stemGrad.addColorStop(1, '#2B421C');
-  ctx.strokeStyle = stemGrad;
-  ctx.lineWidth = 7.5;
-  ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(w * 0.5, h); ctx.lineTo(w * 0.5, 14); ctx.stroke();
-
-  // Dense lush dark-emerald Mediterranean date palm leaflets (72 overlapping pairs, NO gray/blue spikes!)
-  const pairs = 72;
-  for (let i = 0; i < pairs; i++) {
-    const t = i / (pairs - 1);
-    const y = h - 22 - t * (h - 36);
-    const env = Math.sin(Math.pow(t, 0.62) * Math.PI);
-    const len = 16 + env * 102;
-    const sweepUp = 18 + t * 28;
-    const droopTip = 24 + (1 - t) * 26;
-    const baseShade = 0.52 + Math.sin(i * 1.4) * 0.12 + t * 0.24 + (rng() - 0.5) * 0.12;
-
-    for (const side of [-1, 1]) {
-      // Deep emerald shadow base fading into warm sunlit olive-green tip
-      const lg = ctx.createLinearGradient(w * 0.5, y, w * 0.5 + side * len, y - sweepUp + droopTip);
-      const r0 = Math.round(28 * baseShade), g0 = Math.round(52 * baseShade), b0 = Math.round(20 * baseShade);
-      const r1 = Math.round(64 * baseShade + 10), g1 = Math.round(92 * baseShade + 8), b1 = Math.round(34 * baseShade);
-      lg.addColorStop(0, `rgb(${r0},${g0},${b0})`);
-      lg.addColorStop(0.65, `rgb(${Math.round((r0 + r1) * 0.55)},${Math.round((g0 + g1) * 0.55)},${Math.round((b0 + b1) * 0.5)})`);
-      lg.addColorStop(1, `rgb(${r1},${g1},${b1})`);
-
-      ctx.fillStyle = lg;
-      const midX = w * 0.5 + side * len * 0.52;
-      const midY = y - sweepUp;
-      const tipX = w * 0.5 + side * len;
-      const tipY = y - sweepUp * 0.45 + droopTip;
-      const bladeW = Math.max(2.6, 5.4 * (1 - t * 0.35));
-
-      ctx.beginPath();
-      ctx.moveTo(w * 0.5, y - bladeW * 0.45);
-      ctx.quadraticCurveTo(midX, midY - bladeW * 0.55, tipX, tipY);
-      ctx.quadraticCurveTo(midX, midY + bladeW * 0.65, w * 0.5, y + bladeW * 0.55);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 16;
-  return tex;
-}
-
 export function createFlutedWoodMaps(flutes = 48) {
   const size = 512;
   const nCan = document.createElement('canvas'); nCan.width = nCan.height = size;
@@ -1407,7 +1328,22 @@ export function createMetropolisFacadeTexture() {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 512);
 
+  const rand = mulberry32(771);
   for (let y = 0; y < 512; y += 16) {
+    // Group glazing in bays matching the night-time window map.
+    for (let x=0; x<256; x+=32) {
+      ctx.fillStyle = rand() > .4 ? 'rgba(42,52,64,.19)' : 'rgba(239,226,209,.14)';
+      ctx.fillRect(x,y+4,32,12);
+      if (rand() < .48) {
+        ctx.fillStyle = 'rgba(238,223,197,.32)';
+        ctx.fillRect(x+2,y+4,13,Math.floor(2+rand()*9));
+      }
+      ctx.fillStyle = 'rgba(33,39,47,.67)';
+      ctx.fillRect(x,y+4,2,12);
+      ctx.fillRect(x+15,y+4,1,12);
+      ctx.fillStyle = 'rgba(244,229,205,.33)';
+      ctx.fillRect(x+2,y+4,1,12);
+    }
     ctx.fillStyle = 'rgba(24, 32, 46, 0.46)';
     ctx.fillRect(0, y, 256, 4);
     ctx.fillStyle = 'rgba(224, 234, 248, 0.15)';
@@ -1455,90 +1391,39 @@ export function createSoftShadowDecalTexture() {
 }
 
 // ============================================================================
-// 11. PROCEDURAL VORONOI BASALT FLAGSTONE PBR MAPS (Albedo + Normal + Roughness)
-// True periodic Voronoi cellular fracture pattern for arrival plaza & podium!
-// ============================================================================
-export function createVoronoiStoneMaps() {
-  const size = 256;
-  const rng = mulberry32(4049);
-  const cells = 18;
-  const seeds = [];
-  for (let i = 0; i < cells; i++) {
-    seeds.push([rng() * size, rng() * size, 0.82 + rng() * 0.28]);
-  }
-
-  const aCan = document.createElement('canvas'); aCan.width = aCan.height = size;
-  const aCtx = aCan.getContext('2d');
-  const aImg = aCtx.createImageData(size, size);
-
-  const rCan = document.createElement('canvas'); rCan.width = rCan.height = size;
-  const rCtx = rCan.getContext('2d');
-  const rImg = rCtx.createImageData(size, size);
-
-  const heightBuf = new Float32Array(size * size);
-
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      let d1Sq = 1e18, d2Sq = 1e18, bestTone = 1.0;
-      const half = size * 0.5;
-      for (let s = 0; s < cells; s++) {
-        let dx = Math.abs(x - seeds[s][0]);
-        let dy = Math.abs(y - seeds[s][1]);
-        if (dx > half) dx = size - dx;
-        if (dy > half) dy = size - dy;
-        const dSq = dx * dx + dy * dy;
-        if (dSq < d1Sq) { d2Sq = d1Sq; d1Sq = dSq; bestTone = seeds[s][2]; }
-        else if (dSq < d2Sq) { d2Sq = dSq; }
-      }
-      const edge = Math.sqrt(d2Sq) - Math.sqrt(d1Sq);
-      const seam = THREE.MathUtils.smoothstep(edge, 1.2, 4.6);
-      const micro = (Math.sin(x * 0.7 + y * 0.4) * Math.cos(y * 0.9 - x * 0.3)) * 0.04;
-      const hVal = seam * 0.92 + micro;
-      heightBuf[y * size + x] = hVal;
-
-      const idx = (y * size + x) * 4;
-      const base = (66 + bestTone * 44) * (0.44 + 0.56 * seam);
-      aImg.data[idx]     = Math.min(255, Math.max(0, Math.round(base * 1.05)));
-      aImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(base * 1.00)));
-      aImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(base * 0.94)));
-      aImg.data[idx + 3] = 255;
-
-      const rv = Math.round((0.88 - seam * 0.44) * 255);
-      rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = rv;
-      rImg.data[idx + 3] = 255;
+// 11. Honed granite setts for the porte-cochere. Dark joints, bevels
+// and alternating stone lots are baked once, not evaluated every frame.
+export function createPavingMaps() {
+  const n=512, rand=mulberry32(4087);
+  const albedo=document.createElement('canvas');
+  albedo.width=albedo.height=n;
+  const ctx=albedo.getContext('2d');
+  const pix=ctx.createImageData(n,n), height=new Float32Array(n*n);
+  const lots=Float32Array.from({length:128},()=>.88+rand()*.25);
+  for(let y=0;y<n;y++){
+    const row=y>>5;
+    for(let x=0;x<n;x++){
+      const u=(x+(row%2)*32)%n;
+      const i=y*n+x;
+      const d=Math.min(u%64,63-u%64,y%32,31-y%32);
+      const edge = d===0 ? .62 : d===1 ? .93 : 1;
+      const grain=rand()-.5;
+      const v=(123+grain*19+4*Math.sin(x*.19+y*.35)+3*Math.cos(x*.07+y*.02))*lots[row*8+(u>>6)]*edge;
+      pix.data.set([v*1.025,v,v*.95,255],i*4);
+      height[i]=edge*.66+grain*.028;
     }
   }
-  aCtx.putImageData(aImg, 0, 0);
-  rCtx.putImageData(rImg, 0, 0);
-
-  const nCan = document.createElement('canvas'); nCan.width = nCan.height = size;
-  const nCtx = nCan.getContext('2d');
-  const nImg = nCtx.createImageData(size, size);
-  const mask = size - 1;
-  const hAt = (x, y) => heightBuf[((y & mask) << 8) | (x & mask)];
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const gx = (hAt(x + 1, y) - hAt(x - 1, y)) * 4.2;
-      const gy = (hAt(x, y + 1) - hAt(x, y - 1)) * 4.2;
-      const invLen = 1.0 / (Math.sqrt(gx * gx + gy * gy + 1.0) || 1.0);
-      const idx = ((y << 8) | x) << 2;
-      nImg.data[idx]     = Math.round(((-gx * invLen) * 0.5 + 0.5) * 255);
-      nImg.data[idx + 1] = Math.round(((-gy * invLen) * 0.5 + 0.5) * 255);
-      nImg.data[idx + 2] = Math.round((invLen * 0.5 + 0.5) * 255);
-      nImg.data[idx + 3] = 255;
-    }
-  }
-  nCtx.putImageData(nImg, 0, 0);
-
-  const mk = (can, srgb) => {
-    const t = new THREE.CanvasTexture(can);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(9, 9);
-    t.anisotropy = 8;
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    return t;
+  ctx.putImageData(pix,0,0);
+  const {nCan,rCan}=buildSobelMapsFromHeight(height,n,.56,.43,.88);
+  const finish=(canvas,color)=>{
+    const tex=new THREE.CanvasTexture(canvas);
+    tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+    tex.repeat.set(5,5);
+    tex.anisotropy=16;
+    if(color)tex.colorSpace=THREE.SRGBColorSpace;
+    return tex;
   };
-  return { map: mk(aCan, true), normalMap: mk(nCan, false), roughnessMap: mk(rCan, false) };
+  return {map:finish(albedo,true),normalMap:finish(nCan),roughnessMap:finish(rCan)};
 }
 
 // ============================================================================

@@ -46,6 +46,6 @@ export function setSamples(target, samples) {
 // one desktop frame of pixels for a phone and retain the existing tablet floor.
 export function ultraPixelRatio(mobile) {
   const area = Math.max(1, window.innerWidth * window.innerHeight);
-  const limit = mobile ? Math.max(1.0, Math.min(1.35, Math.sqrt(920000 / area))) : 1.25;
+  const limit = mobile ? Math.max(1.2, Math.min(2, Math.sqrt(1350000 / area))) : 1.5;
   return Math.min(window.devicePixelRatio || 1, limit);
 }

@@ -259,3 +259,5 @@ html.dv-ready #home.live {height:100dvh;min-height:0}
 @media (min-width:360px) and (max-width:600px) and (orientation:portrait) {
   #building .scroll-floor-hint {display:inline;font-size:11px;padding:0 5px}
 }
+
+body.crossing-pane :is(#restore-hud-btn,#walk-readout,#dvp-dock,.top-bar,#interior-hud) {display:none!important}

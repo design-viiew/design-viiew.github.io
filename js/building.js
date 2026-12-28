@@ -53,9 +53,6 @@ function warmResidence() {
   params.set('embedded', '1');
   residence = document.createElement('iframe');
   residence.id = 'residence';
-  // Keep the compositor surface allocated while the first WebGL frames warm.
-  residence.style.transition = 'none';
-  residence.style.opacity = '.001';
   residence.title = 'Central Park Tower · Walkable apartment';
   residence.allowFullscreen = true;
   residence.inert = true;
@@ -87,7 +84,7 @@ function begin(n, restoring = false) {
     offset:engine.lookOffset.clone(), fov:engine.camera.fov, street:engine.streetBlend
   };
   engine.autoOrbit = engine.streetView = false;
-  engine.hoveredFloor = null;
+  engine.hoveredFloor = engine._pendingHover = null;
   controls.inert = true;
   stage.classList.add('approaching');
   note.textContent = 'Floor ' + label(f.n) + '  /  Return outside';
@@ -109,7 +106,6 @@ function begin(n, restoring = false) {
     if (flight !== f || f.failed) return;
     clearTimeout(f.timer);
     f.visit = residence.contentWindow.DV;
-    residence.style.opacity = '0';
     if (!residence.dataset.bound) {
       bindTravel(residence.contentWindow, true);
       residence.dataset.bound = '1';
@@ -125,11 +121,14 @@ function openRoom(f) {
   win.dispatchEvent(new CustomEvent('dv:quality-change', {detail:engine.qualityMode}));
   win.dispatchEvent(new CustomEvent('dv:scope', {detail:projectParams().toString()}));
   if (f.visit.state.timeNorm !== engine.timeNorm) f.visit.setTimeOfDay(engine.timeNorm);
+  if (f.visit.interior3D.dollhouseMode) f.visit.interior3D.setDollhouseMode(false);
   f.visit.enterWalkableInterior('reception', f.n, false);
   f.room = f.visit.interior3D;
   f.room.gardenIntro = null;
   win.document.body.classList.add('garden-intro');
-  f.visit.pauseVisit(false);
+  // Both cameras are stepped by the parent's animation clock until release.
+  win.document.body.classList.add('crossing-pane');
+  f.room.entryDistance = 0;
 }
 function returnOutside(target = 0) {
   if (!flight) return;
@@ -138,43 +137,88 @@ function returnOutside(target = 0) {
   root.classList.remove('in-residence');
   residence.inert = true;
   document.querySelectorAll('main,footer').forEach(el => el.inert = false);
-  residence.contentDocument.body.classList.add('garden-intro');
+  flight.visit.pauseVisit(true);
+  residence.contentDocument.body.classList.add('garden-intro','crossing-pane');
   const i = flight.room;
+  if (i.dollhouseMode) i.setDollhouseMode(false);
   flight.from = {pos:i.pos.clone(), yaw:i.yaw, pitch:i.pitch};
   resumeTower();
 }
-function advance(dt) {
+// The door is 3.2 metres across, 3.43 high in apartment coordinates.
+// Map that opening into the actual clear height of a tower bay.
+const bayScale = 1.08 / 3.43;
+const crossing = .80;
+function projectPane(f, distance, dt, now) {
+  const room = f.room;
+  const metres = distance / bayScale;
+  const halfHeight = Math.max(.001, metres) * Math.tan(room.camera.fov * Math.PI / 360);
+  const halfWidth = halfHeight * room.camera.aspect;
+  const inset = (edge, extent) => Math.max(0, 50*(1-edge/extent));
+  const top = inset(1.79,halfHeight), bottom = inset(1.64,halfHeight);
+  const left = inset(3.78,halfWidth), right = inset(5.22,halfWidth);
+  f.covered = !top && !left && !right && !bottom;
+  const w = viewW/100, h = viewH/100;
+  residence.style.clip = f.covered ? 'auto' :
+    'rect('+top*h+'px,'+(100-right)*w+'px,'+(100-bottom)*h+'px,'+left*w+'px)';
+  room.entryDistance = metres;
+  room.entryFrom = f.from;
+  // Restrict fragment work to the aperture plus a guard band for bloom.
+  const target = room.msaaTarget;
+  target.scissorTest = !f.covered;
+  if (!f.covered) {
+    const w = target.width, h = target.height;
+    const x = Math.max(0,Math.floor(w*left/100)-96);
+    const y = Math.max(0,Math.floor(h*bottom/100)-96);
+    target.scissor.set(x,y,Math.min(w,Math.ceil(w*(1-right/100))+96)-x,
+      Math.min(h,Math.ceil(h*(1-top/100))+96)-y);
+  }
+  room.update(dt,now/1000);
+  target.scissorTest = false;
+}
+function advance(dt,now) {
   const f = flight;
-  const end = Math.min(f.target, f.visit ? 1 : .55);
+  const end = Math.min(f.target, f.visit ? 1 : .41);
   const gap = end - f.t;
   f.t += reduced || Math.abs(gap)<.001 ? gap :
-    clamp(gap*(1-Math.exp(-12*dt)), -dt*1.05, dt*.78);
+    clamp(gap*(1-Math.exp(-12*dt)), -dt*.53, dt*.53);
   const t = f.t;
-  const aim = ease(t,0,.64);
+  const aim = ease(t,0,.44);
+  const rec = engine.floorRecords[f.n-1];
+  const paneZ = (rec.isSkyLoggia ? 4.275 : 5.375) + .16;
+  // Keep constant velocity at the pane. Ease to rest inside the room.
+  const remaining = Math.max(0,1-t/crossing);
+  const u = Math.max(0,(t-crossing)/(1-crossing));
+  const distance = (f.radius-paneZ-5)*remaining**3.3 + 6.25*(crossing-t)*(1-u*u/3);
   const arc = Math.PI/2-f.az;
   engine.azimuth = engine.targetAzimuth = f.az + Math.atan2(Math.sin(arc), Math.cos(arc))*aim;
   engine.polar = engine.targetPolar = mix(f.polar, Math.PI/2, aim);
-  engine.lookY = engine.targetLookY = mix(f.y, engine.floorRecords[f.n-1].yCenter+.18, aim);
+  engine.lookY = engine.targetLookY = mix(f.y, rec.yCenter+.20+1.64*bayScale-engine.floorH/2, aim);
   engine.lookOffset.copy(f.offset).multiplyScalar(1-aim);
   engine.lookOffset.x += aim*4.65;
   engine.targetLookOffset.copy(engine.lookOffset);
   engine.streetBlend = f.street*(1-aim);
-  engine.radius = engine.targetRadius = mix(f.radius,6.55,1-Math.pow(1-ease(t,0,.92),1.8));
-  engine.setCameraFov(mix(f.fov,52,aim));
+  engine.radius = engine.targetRadius = paneZ + distance;
+  const camera = engine.camera;
+  const lens = f.visit?.interior3D.camera.fov || (viewW/viewH < .85 ? clamp(76-viewW/viewH*18,60,74) : 56);
+  camera.fov = engine.targetFov = mix(f.fov,lens,aim);
+  camera.near = mix(.6,.035,aim);
+  camera.updateProjectionMatrix();
   note.style.setProperty('--travel', t);
-  if (t >= .66 && !f.room) openRoom(f);
-  if (f.room) {
-    const e = ease(t,.70,1);
-    f.room.entryProgress = e;
-    f.room.entryFrom = f.from;
-    residence.style.opacity = ease(t,.73,.92);
-    if (t < .64) {
-      f.visit.pauseVisit(true);
-      f.room = f.from = null;
-    }
+  f.covered = false;
+  if (t >= .44) {
+    if (!f.room) openRoom(f);
+    projectPane(f,distance,dt,now);
+  } else if (f.room) {
+    residence.style.clip = '';
+    f.room.entryDistance = f.room.entryFrom = null;
+    f.room.camera.near = .12;
+    f.room.camera.updateProjectionMatrix();
+    f.room = f.from = null;
   }
   if (t === 1) {
-    f.room.entryProgress = f.room.entryFrom = null;
+    f.room.entryDistance = f.room.entryFrom = null;
+    residence.contentDocument.body.classList.remove('crossing-pane');
+    f.visit.pauseVisit(false);
     residence.contentDocument.body.classList.remove('garden-intro');
     if (!f.restoring && !history.state?.residence) history.pushState({residence:true}, '', '#/fl='+f.n+'&room=reception');
     f.restoring = false;
@@ -247,6 +291,15 @@ window.addEventListener('dv:return-outside', () => {
 
 window.addEventListener('pageshow', (e) => {
   if (!e.persisted || !flight) return;
+  if (inside()) return;
+  clearTimeout(flight.timer);
+  note.remove();
+  residence.style.clip = '';
+  if (flight.room) {
+    flight.room.entryDistance = flight.room.entryFrom = null;
+    flight.room.camera.near = .12;
+    flight.room.camera.updateProjectionMatrix();
+  }
   flight = null;
   stage.classList.remove('approaching');
   reset();
@@ -420,6 +473,14 @@ function scrollTower() {
 let flyFrameCount = 0;
 function draw(now) {
   if (!visible) return;
+  if (flight && !reduced) {
+    const period = 1000/60;
+    if (now + 1 < flight.nextFrame) {
+      frame = requestAnimationFrame(draw);
+      return;
+    }
+    flight.nextFrame = Math.max(now - period, (flight.nextFrame || now) + period);
+  }
   if (flyDownActive && !reduced) {
     flyFrameCount++;
     if (flyFrameCount >= 2 && flyDownStart === 0) flyDownStart = now;
@@ -453,10 +514,18 @@ function draw(now) {
   }
 
   const dt = Math.min(.05, (now - last) / 1000 || .016);
-  if (flight) advance(dt);
+  if (flight) advance(dt,now);
   if (!visible) return;
   compose(dt);
-  if (!flight || flight.t < .93) engine.update(dt, now / 1000);
+  if (!flight?.covered) {
+    engine.crossing = !!flight;
+    // Cull only when the complete view fits between the podium and roof.
+    const depth = engine.radius - (engine.floorRecords[floor-1].isSkyLoggia ? 4.275 : 5.375);
+    const halfH = depth * Math.tan(engine.camera.fov * Math.PI / 360);
+    engine.facadeOnly = !!flight && flight.t >= .44 && halfH*engine.camera.aspect < 4.4 &&
+      halfH < (Math.min(floor-1,40-floor)+.42)*engine.floorH;
+    engine.update(dt, now / 1000);
+  }
   last = now;
   frame = requestAnimationFrame(draw);
 }

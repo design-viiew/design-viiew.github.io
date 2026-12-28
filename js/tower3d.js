@@ -3442,7 +3442,7 @@ export class ParametricTowerEngine {
       this.beacons[i].color.setRGB(bp, 0.15 * bp, 0.10 * bp);
     }
 
-    if (this._pendingHover) {
+    if (this._pendingHover && !this.crossing) {
       const ph = this._pendingHover;
       this._pendingHover = null;
       this._raycastFloor(ph.x, ph.y);
@@ -3521,10 +3521,25 @@ export class ParametricTowerEngine {
       this._lastShadowTime = elapsed;
     }
 
-    this._renderPlanarReflection();
+    if (!this.facadeOnly) this._renderPlanarReflection();
+    // Once the opaque elevation fills the frustum, omit occluded district geometry.
+    if (this.facadeOnly) {
+      this._hiddenBehindFacade ??= [];
+      for (const obj of [this.worldPlus?.group,this.siteGroup,this.skyMesh,this.golfLake,
+                         this.fountainParticles,this.podiumGroup]) {
+        if (obj?.visible) {
+          this._hiddenBehindFacade.push(obj);
+          obj.visible = false;
+        }
+      }
+    }
 
     if (this.vfbPass) this.vfbPass.uniforms.uTime.value = elapsed;
     this.composer.render();
-    balanceFrames(this);
+    if (this.facadeOnly) {
+      for (const obj of this._hiddenBehindFacade) obj.visible = true;
+      this._hiddenBehindFacade.length = 0;
+    }
+    if (!this.crossing) balanceFrames(this);
   }
 }

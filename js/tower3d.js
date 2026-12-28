@@ -382,6 +382,7 @@ export class ParametricTowerEngine {
 
     this.fxaaPass = new ShaderPass(FXAAShader);
     this.fxaaPass.material.uniforms['resolution'].value.set(1 / rtWidth, 1 / rtHeight);
+    this.fxaaPass.enabled = !isWebGL2 || isSmooth;
     this.composer.addPass(this.fxaaPass);
 
     this.envMaps = {
@@ -396,7 +397,7 @@ export class ParametricTowerEngine {
     this.sunLight = new THREE.DirectionalLight(0xFFCA8C, 2.90);
     this.sunLight.position.set(82, 38, 72);
     this.sunLight.castShadow = true;
-    const sRes = (IS_MOBILE || isSmooth) ? 2048 : 4096;
+    const sRes = (IS_MOBILE || isSmooth) ? 1024 : 2048;
     this.sunLight.shadow.mapSize.set(sRes, sRes);
     this.sunLight.shadow.camera.near = 10;
     this.sunLight.shadow.camera.far = 310;
@@ -810,7 +811,7 @@ export class ParametricTowerEngine {
       const mat = new THREE.ShaderMaterial({
         vertexShader: VOLUMETRIC_CLOUD_SLAB_VERTEX_SHADER,
         fragmentShader: VOLUMETRIC_CLOUD_SLAB_FRAGMENT_SHADER,
-        defines: { CLOUD_STEPS: IS_MOBILE ? 16 : 26 },
+        defines: { CLOUD_STEPS: IS_MOBILE ? 8 : 12 },
         forceSinglePass: true,
         transparent: true,
         depthWrite: false,
@@ -3115,6 +3116,7 @@ export class ParametricTowerEngine {
     // Changing the DPR alone does not update MSAA on the composer's buffers.
     const samples = smooth ? 0 : (IS_MOBILE ? 2 : 4);
     setSamples(this.msaaTarget, samples);
+    if (this.fxaaPass) this.fxaaPass.enabled = samples === 0;
     if (this.bloomPass) this.bloomPass.enabled = !smooth;
     if (this.oceanMat && this.oceanMat.uniforms.uHasReflect) {
       this.oceanMat.uniforms.uHasReflect.value = smooth ? 0.0 : 1.0;
@@ -3368,7 +3370,7 @@ export class ParametricTowerEngine {
       this._lastShadowTime = elapsed;
     }
 
-    this._renderPlanarReflection();
+    if ((this._frameNum & 3) === 0) this._renderPlanarReflection();
 
     if (this.vfbPass) this.vfbPass.uniforms.uTime.value = elapsed;
     this.composer.render();

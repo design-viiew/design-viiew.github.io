@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -17,18 +17,7 @@
   <meta property="og:description" content="Orbit Burj Al Waha in Dubai Hills through volumetric clouds and walk freely inside six interactive Corona-PBR spaces." />
   <meta property="og:image" content="https://design-viiew.github.io/assets/burj-al-waha-720x960.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "./js/vendor/three/build/three.module.js",
-        "three/addons/": "./js/vendor/three/examples/jsm/"
-      }
-    }
-  </script>
-  <link rel="modulepreload" href="js/vendor/three/build/three.module.js" />
-  <link rel="modulepreload" href="js/shaders.js" />
-  <link rel="modulepreload" href="js/pbr-textures.js" />
-  <link rel="modulepreload" href="js/interior3d.js" />
+  <link rel="preload" as="image" href="assets/reception.webp" />
   <link rel="preload" as="image" crossorigin="anonymous" href="assets/corona-travertine.webp" />
   <link rel="preload" as="image" crossorigin="anonymous" href="assets/corona-oak-plank.webp" />
   <link rel="preload" as="image" crossorigin="anonymous" href="assets/dubai-hills-dusk-pano.webp" />
@@ -37,9 +26,6 @@
   <link rel="stylesheet" href="css/atelier.css" />
   <meta name="theme-color" content="#202840">
   <link rel="manifest" href="manifest.webmanifest" />
-  <script defer src="js/tour-plus.js"></script>
-  <script defer src="js/pro-suite.js"></script>
-  <script defer src="js/webmcp.js"></script>
 </head>
 <body>
 
@@ -92,6 +78,12 @@
 
   <!-- 100VH TRI-ENGINE SPATIAL VIEWPORT -->
   <main id="viewport-shell">
+    <section id="pano-root" aria-label="جولة بانورامية داخلية">
+      <canvas id="pano-canvas" aria-label="اسحب لاستكشاف الغرفة"></canvas>
+      <div class="pano-topline"><a href="index.html">Design View</a><span id="pano-room-label">الاستقبال</span><a href="index.html#rooms">العودة إلى المساحات</a></div>
+      <div class="pano-hotspots"><button data-pano-room="reception">الاستقبال</button><button data-pano-room="kitchen">المطبخ</button><button data-pano-room="bedroom">غرفة النوم</button><button data-pano-room="terrace">التراس</button><button data-pano-room="spa">السبا</button><button data-pano-room="cinema">السينما</button></div>
+      <small class="pano-beta">جولة بانورامية · اسحب أو استخدم عجلة الفأرة</small>
+    </section>
     <!-- Engine 1: True 360° Three.js Parametric Tower & Living Dubai Hills -->
     <div id="webgl-tower-container"></div>
 
@@ -360,7 +352,6 @@
     </div>
   </main>
 
-  <script type="module" src="js/app.js"></script>
-  <script src="js/tour-navigation.js"></script>
+  <script src="js/pano-tour.js"></script>
 </body>
 </html>

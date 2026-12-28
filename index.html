@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -34,39 +34,11 @@
     }
   }
 </script>
-<script>
-if (!new URLSearchParams(location.search).has('stills')) {
-  document.documentElement.classList.add('loading-tower');
-  for (const file of ['building','vendor/three/build/three.module','tower3d','world-plus','planting','shaders','scene-pass','pbr-textures','surface-maps',
-      ...['Pass','RenderPass','EffectComposer','OutputPass','UnrealBloomPass','ShaderPass'].map(name => 'vendor/three/examples/jsm/postprocessing/' + name)]) {
-    const link = document.createElement('link');
-    link.rel = 'modulepreload';
-    link.href = 'js/' + file + '.js';
-    document.head.append(link);
-  }
-  for (const stone of ['travertine','oak-plank']) {
-    const map = document.createElement('link');
-    map.rel = 'preload';
-    map.as = 'image';
-    map.crossOrigin = 'anonymous';
-    map.href = 'assets/corona-' + stone + '.webp';
-    document.head.append(map);
-  }
-}
-</script>
-<link rel="preload" as="script" href="js/intro-sky.js">
+<link rel="preload" as="image" href="assets/blue-hour.webp">
 <script defer src="js/store.js"></script>
 <script defer src="js/premium.js"></script>
 <script defer src="js/webmcp.js"></script>
-<script type="module">
-  if (document.documentElement.classList.contains('loading-tower')) {
-    import('./js/building.js').catch(error => {
-      console.warn('Tower unavailable', error);
-      window.dispatchEvent(new Event('dv:intro-dismiss'));
-      document.documentElement.classList.remove('loading-tower');
-    });
-  }
-</script>
+<script defer src="js/turntable-engine.js"></script>
 </head>
 <body>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -79,19 +51,9 @@ if (!new URLSearchParams(location.search).has('stills')) {
 <a class="skip-preview" href="#rooms">Skip to room previews</a>
 <main>
   <div id="home">
-    <div class="tower-poster" role="status" aria-label="Opening the live tower">
-      <canvas id="intro-sky-canvas" aria-hidden="true"></canvas>
-      <div class="arrival">
-        <svg aria-hidden="true"><use href="#mark"/></svg>
-        <span>Design View</span>
-        <div class="arrival-track"><div id="intro-progress-fill"></div></div>
-        <small id="intro-status-text">Dubai Hills · Blue hour</small>
-      </div>
-      <a href="#rooms">Skip to interiors ↓</a>
-    </div>
-    <script src="js/intro-sky.js"></script>
-    <section id="building" hidden>
-      <div id="webgl"></div>
+    <section id="building">
+      <canvas id="turntable-canvas" aria-label="جولة بانورامية حول برج البرج"></canvas>
+      <div id="webgl" hidden></div>
 
       <div class="dv-tower-hero">
         <div class="dv-hero-kicker"><i></i><span>Dubai Hills &nbsp; / &nbsp; United Arab Emirates</span></div>

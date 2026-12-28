@@ -53,15 +53,16 @@
   <div id="home">
     <section id="building">
       <canvas id="turntable-canvas" aria-label="جولة بانورامية حول برج البرج"></canvas>
+      <button id="language-toggle" type="button" aria-label="Switch language">EN</button>
       <div id="webgl" hidden></div>
 
       <div class="dv-tower-hero">
-        <div class="dv-hero-kicker"><i></i><span>Dubai Hills &nbsp; / &nbsp; United Arab Emirates</span></div>
+        <div class="dv-hero-kicker"><i></i><span>دبي هيلز &nbsp; / &nbsp; الإمارات العربية المتحدة</span></div>
         <h1 class="dv-tower-title">Burj Al <em>Waha</em></h1>
-        <p class="tower-note">Forty floors above the fairways. Explore the tower, then walk through the penthouse.</p>
+        <p class="tower-note">أربعون طابقًا فوق ملاعب الجولف. استكشف البرج، ثم تجول داخل البنتهاوس.</p>
         <div class="dv-tower-actions">
-          <a class="pill light" id="walk-now" href="tour.html#/room=reception"><svg><use href="#cube"/></svg><span>Enter residence</span></a>
-          <a class="still-link" href="#rooms">View interiors ↓</a>
+          <a class="pill light" id="walk-now" href="tour.html#/room=reception"><svg><use href="#cube"/></svg><span>دخول المسكن</span></a>
+          <a class="still-link" href="#rooms">عرض المساحات ↓</a>
         </div>
       </div>
 
@@ -69,25 +70,25 @@
         <div class="dv-hero-hud">
           <div class="dv-hud-row">
             <div class="dv-pill-group" role="group" aria-label="Time of day and weather">
-              <button type="button" data-tod="0.22" data-weather="clear" aria-pressed="false">Day</button>
-              <button type="button" data-tod="0.72" data-weather="clear" aria-pressed="true">Dusk</button>
-              <button type="button" data-tod="0.95" data-weather="clear" aria-pressed="false">Night</button>
-              <button type="button" data-tod="0.86" data-weather="rain" aria-pressed="false">Storm</button>
+              <button type="button" data-tod="0.22" data-weather="clear" aria-pressed="false">نهار</button>
+              <button type="button" data-tod="0.72" data-weather="clear" aria-pressed="true">غروب</button>
+              <button type="button" data-tod="0.95" data-weather="clear" aria-pressed="false">ليل</button>
+              <button type="button" data-tod="0.86" data-weather="rain" aria-pressed="false">عاصفة</button>
             </div>
             <button id="hero-quality-toggle" type="button" class="dv-quality-pill" aria-pressed="true" title="Switch between Ultra and Smooth rendering">Ultra</button>
             <button id="resetCamera" type="button" class="dv-replay-btn" aria-label="Replay cloud intro" title="Replay cloud intro">⟲</button>
           </div>
           <div class="dv-pill-group" data-role="cam" role="group" aria-label="Camera angle">
-            <button type="button" data-cam="hero" aria-pressed="true">Orbit</button>
-            <button type="button" data-cam="podium" aria-pressed="false">Arrival</button>
-            <button type="button" data-cam="crown" aria-pressed="false">Crown</button>
-            <button type="button" data-cam="cityview" aria-pressed="false">Skyline</button>
+            <button type="button" data-cam="hero" aria-pressed="true">دوران</button>
+            <button type="button" data-cam="podium" aria-pressed="false">الوصول</button>
+            <button type="button" data-cam="crown" aria-pressed="false">التاج</button>
+            <button type="button" data-cam="cityview" aria-pressed="false">الأفق</button>
           </div>
         </div>
 
         <div class="floor-controls">
-          <span class="scroll-floor-hint">Scroll to change floor</span>
-          <button class="pill light" id="visit" title="Use ↑ and ↓ to choose a floor, then press Enter" aria-keyshortcuts="ArrowUp ArrowDown Home End"><span>Enter floor</span> <b id="level">40</b> ↗</button>
+          <span class="scroll-floor-hint">مرر لتغيير الطابق</span>
+          <button class="pill light" id="visit" title="استخدم الأسهم لاختيار الطابق" aria-keyshortcuts="ArrowUp ArrowDown Home End"><span>دخول الطابق</span> <b id="level">40</b> ↗</button>
         </div>
 
         <a class="interiors-jump" href="#gallery">View all spaces ↘</a>

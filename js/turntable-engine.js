@@ -28,6 +28,20 @@ class TurntableEngine {
     this.pointerUp = this.pointerUp.bind(this);
     this.building.hidden = false;
     this.building.classList.add('dv-hero-revealed');
+    const language = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'ar';
+    document.documentElement.lang = language;
+    document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+    const languageButton = document.querySelector('#language-toggle');
+    if (languageButton) languageButton.textContent = language === 'ar' ? 'EN' : 'عربي';
+    if (language === 'en') {
+      const copy = { '.dv-hero-kicker span': 'Dubai Hills  /  United Arab Emirates', '.tower-note': 'Forty floors above the fairways. Explore the tower, then walk through the penthouse.', '#walk-now span': 'Enter residence', '.still-link': 'View interiors ↓', '.scroll-floor-hint': 'Scroll to change floor', '#visit span': 'Enter floor' };
+      Object.entries(copy).forEach(([selector, value]) => { const node = document.querySelector(selector); if (node) node.textContent = value; });
+      const labelsEn = { '0.22': 'Day', '0.72': 'Dusk', '0.95': 'Night', '0.86': 'Storm' };
+      document.querySelectorAll('[data-tod]').forEach(node => { node.textContent = labelsEn[node.dataset.tod]; });
+      const cameraEn = { hero: 'Orbit', podium: 'Arrival', crown: 'Crown', cityview: 'Skyline' };
+      document.querySelectorAll('[data-cam]').forEach(node => { node.textContent = cameraEn[node.dataset.cam]; });
+    }
+    languageButton?.addEventListener('click', () => { const next = language === 'ar' ? 'en' : 'ar'; const url = new URL(location.href); url.searchParams.set('lang', next); location.href = url.href; });
     document.documentElement.classList.remove('loading-tower');
     this.canvas.addEventListener('pointerdown', this.pointerDown);
     this.canvas.addEventListener('pointermove', this.pointerMove);

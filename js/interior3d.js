@@ -1711,16 +1711,17 @@ export class WalkablePenthouseEngine {
 
     const head = new THREE.Group();
     head.position.set(0, L2, 0);
-    const shadeOuterMat = this.mats.darkBronze.clone();
-    shadeOuterMat.side = THREE.FrontSide;
+    const shadeOuterMat = new THREE.MeshPhysicalMaterial({
+      color: 0x2F251E, roughness: 0.32, metalness: 0.82, clearcoat: 0.35, clearcoatRoughness: 0.28, envMapIntensity: 1.5, side: THREE.FrontSide
+    });
     const shadeInnerMat = new THREE.MeshStandardMaterial({ color: 0xC89858, roughness: 0.36, metalness: 0.72, side: THREE.BackSide });
-    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.20, 32, 1, true), shadeOuterMat);
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.20, 64, 1, true), shadeOuterMat);
     shade.position.y = -0.06;
-    const shadeInner = new THREE.Mesh(new THREE.ConeGeometry(0.176, 0.196, 32, 1, true), shadeInnerMat);
+    const shadeInner = new THREE.Mesh(new THREE.ConeGeometry(0.176, 0.196, 64, 1, true), shadeInnerMat);
     shadeInner.position.y = -0.06;
-    const shadeCap = new THREE.Mesh(new THREE.CircleGeometry(0.025, 16).rotateX(-Math.PI / 2), this.mats.darkBronze);
+    const shadeCap = new THREE.Mesh(new THREE.CircleGeometry(0.025, 24).rotateX(-Math.PI / 2), shadeOuterMat);
     shadeCap.position.y = 0.04;
-    const shadeRim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.008, 10, 32).rotateX(Math.PI / 2), this.mats.brushedBrass);
+    const shadeRim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.008, 12, 64).rotateX(Math.PI / 2), this.mats.brushedBrass);
     shadeRim.position.y = -0.16;
     const innerGlow = new THREE.Mesh(
       new THREE.SphereGeometry(0.042, 12, 10),
@@ -3149,8 +3150,10 @@ export class WalkablePenthouseEngine {
       return;
     }
 
-    // Photorealistic Twilight Dubai Film Loop using cached real photography (Ken Burns pan, golden glint & Dolby Vision letterbox!)
-    if (!this._filmPanoImg) {
+    // Photorealistic Twilight Dubai Film Loop reusing the already-loaded panorama image (zero extra network fetch!)
+    const panoImg = this.oceanCycloMat?.map?.image;
+    const readyImg = (panoImg && (panoImg.naturalWidth || panoImg.width) > 0) ? panoImg : (this._filmPanoReady && this._filmPanoImg?.naturalWidth > 0 ? this._filmPanoImg : null);
+    if (!readyImg && !this._filmPanoImg) {
       this._filmPanoImg = new Image();
       this._filmPanoImg.crossOrigin = 'anonymous';
       this._filmPanoImg.onload = () => {
@@ -3161,9 +3164,9 @@ export class WalkablePenthouseEngine {
       this._filmPanoImg.src = 'assets/dubai-hills-dusk-pano.webp';
     }
 
-    if (this._filmPanoReady && this._filmPanoImg.naturalWidth > 0) {
-      const iw = this._filmPanoImg.naturalWidth;
-      const ih = this._filmPanoImg.naturalHeight;
+    if (readyImg) {
+      const iw = readyImg.naturalWidth || readyImg.width;
+      const ih = readyImg.naturalHeight || readyImg.height;
       // Gentle Ken Burns architectural film pan + slow zoom
       const zoom = 1.10 + Math.sin(t * 0.11) * 0.05;
       const sw = iw / zoom;
@@ -3171,7 +3174,7 @@ export class WalkablePenthouseEngine {
       const panU = 0.5 + Math.sin(t * 0.08 + (tv ? 0.6 : 0.0)) * 0.42;
       const sx = Math.max(0, Math.min(iw - sw, panU * (iw - sw)));
       const sy = Math.max(0, Math.min(ih - sh, (ih - sh) * 0.48));
-      ctx.drawImage(this._filmPanoImg, sx, sy, sw, sh, 0, 0, 512, 288);
+      ctx.drawImage(readyImg, sx, sy, sw, sh, 0, 0, 512, 288);
 
       // Subtle living warm-golden atmospheric sunset sheen & slow drifting haze veil
       const lx = 256 + Math.sin(t * 0.14) * 140;

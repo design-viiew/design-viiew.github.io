@@ -24,6 +24,7 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
   uniform float uTimeNorm;   // 0.0 (07:30) -> 0.38 (13:00) -> 0.72 (17:25 Dusk) -> 1.0 (21:30 Night)
   uniform float uTime;
   uniform vec3 uSunDir;
+  uniform float uDescent;
   uniform float uWeather;    // 0 = clear, 1 = clouds, 2 = storm/rain
   uniform float uLightningFlash;
   uniform vec3 uLightningDir;
@@ -68,7 +69,12 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
     float heightProfile = smoothstep(0.0, 0.18, hFrac) * (1.0 - smoothstep(0.30, 1.0, hFrac));
     if (heightProfile < 0.004) return 0.0;
     vec3 q = p * vec3(0.0082, 0.0112, 0.0082) + vec3(uTime * 0.011, 0.0, uTime * 0.005);
-    float base = fbm3(q);
+    // Upper bound on the remaining octaves and billow contribution.
+    float octave = .55 * noise3D(q);
+    float cutoff = (1.0 - cover) * .48;
+    if ((.81 * (octave + .381) + .22) * heightProfile <= cutoff) return 0.0;
+    vec3 q2 = q * 2.07 + vec3(13.1, 7.7, 5.3);
+    float base = octave + .2585 * noise3D(q2) + .121495 * noise3D(q2 * 2.07 + vec3(13.1, 7.7, 5.3));
     float billow = 1.0 - abs(noise3D(q * 2.18 + vec3(2.4, 0.0, 1.7)) * 2.0 - 1.0);
     float detail = noise3D(q * 6.3 - vec3(uTime * 0.018, 0.0, 0.0));
     float d = mix(base, base * 0.62 + billow * 0.44, 0.50) * heightProfile - (1.0 - cover) * 0.48 - detail * 0.088;
@@ -142,17 +148,22 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
     float tMin = max(8.0, tEnter);
     float tMax = min(1320.0, tExit);
 
-    if (tMax > tMin + 4.0 && dir.y > -0.16 && tMin < 1300.0) {
+    // After leaving the cloud volume, trace two wind-sheared sheets at
+    // different altitudes. Keep full volume integration through the dive.
+    float sheets = smoothstep(.64,.96,uDescent);
+    vec3 clearSky = col;
+    if (sheets < 1. && tMax > tMin + 4.0 && dir.y > -0.16 && tMin < 1300.0) {
       float cover = uWeather > 1.5 ? 0.76 : (uWeather > 0.5 ? 0.60 : 0.085);
       const int STEPS = 10;
       float dt = (tMax - tMin) / float(STEPS);
-      float jitter = ign(gl_FragCoord.xy) * dt;
+      // Stratify the sample centres tightly to avoid crosshatching on pale sky.
+      float jitter = (.397 + .03 * ign(gl_FragCoord.xy)) * dt;
 
       float transmittance = 1.0;
       vec3 scattered = vec3(0.0);
       float phase = mix(hgPhase(sunAmt, 0.62), hgPhase(sunAmt, -0.24), 0.28) * 3.85;
 
-      vec3 sunCol = mix(vec3(1.10, 1.02, 0.94), vec3(1.27, 0.67, 0.36), sunsetW) * sunVis;
+      vec3 sunCol = mix(vec3(1.10, 1.02, 0.94), vec3(.86, .51, .32), sunsetW) * sunVis;
       vec3 ambCol = mix(vec3(0.46, 0.57, 0.74), vec3(0.105, 0.14, 0.218), sunsetW);
       ambCol = mix(ambCol, vec3(0.04, 0.07, 0.14), nightW);
       if (uWeather > 1.5) { ambCol *= 0.52; sunCol *= 0.26; }
@@ -182,11 +193,28 @@ export const SKY_FRAGMENT_SHADER = /* glsl */ `
       float horizonFade = cameraPosition.y > yBot
         ? smoothstep(-0.16, 0.06, dir.y)
         : smoothstep(0.015, 0.13, dir.y);
-      float cloudVis = horizonFade * distFade * (uWeather > 0.5 ? 0.96 : 0.88);
+      float cloudVis = horizonFade * distFade * (uWeather > 1.5 ? 0.96 : mix(.88,.67,sunsetW));
       float cloudAlpha = (1.0 - transmittance) * cloudVis;
       col = col * (1.0 - cloudAlpha) + scattered * cloudVis;
     }
 
+    if (sheets > 0. && h > .014) {
+      vec2 cloudUV = (cameraPosition.xz + dir.xz * (150.-cameraPosition.y) / (h+.038)) * .006;
+      vec2 drift = uTime * vec2(.010,.004);
+      vec3 field = vec3(cloudUV+drift, 4.31);
+      float f = fbm3(field);
+      float detail = fbm3(vec3(cloudUV*3.7 + drift*2.4,5.3));
+      float density = f*.76 + detail*.24;
+      float profile = smoothstep(.014,.18,h);
+      float cover = uWeather>1.5 ? .22 : (uWeather>.5 ? .36 : .47);
+      float mass = smoothstep(cover,cover+.22,density)*profile;
+      float silver = smoothstep(.31,.69,noise3D(field+vec3(.0,.0,.18))) * .42;
+      vec3 shadow = mix(vec3(.36,.45,.58),vec3(.115,.149,.218),sunsetW);
+      vec3 rim = mix(vec3(1.03,1.05,1.10),vec3(.97,.53,.32),sunsetW);
+      vec3 cloud = mix(shadow,rim,clamp(.96-density+silver+sunAmt*.18,.0,1.));
+      cloud *= (1.-.92*nightW) * (uWeather>1.5 ? .44 : 1.);
+      col = mix(col,mix(clearSky,cloud,mass*.86),sheets);
+    }
     // High cirrus catches the last light above the denser cumulus layer.
     if (h > 0.015 && uWeather < 1.5) {
       vec2 wind = vec2(uTime * 0.012, uTime * 0.003);
@@ -879,6 +907,7 @@ export const CORONA_HDR_PRETONEMAP_SHADER = {
     precision highp float;
     uniform sampler2D tDiffuse;
     uniform vec2 uResolution;
+    #include <tonemapping_pars_fragment>
     uniform float uHighlightCompress;
     uniform float uGlare;
     varying vec2 vUv;
@@ -915,7 +944,7 @@ export const CORONA_HDR_PRETONEMAP_SHADER = {
         col = min(col, knee) + over / (1.0 + over * (uHighlightCompress * 0.34));
       }
 
-      gl_FragColor = vec4(col, 1.0);
+      gl_FragColor = sRGBTransferOETF(vec4(AgXToneMapping(col), 1.0));
     }
   `
 };
@@ -934,6 +963,7 @@ export const CORONA_VFB_SHADER = {
     tDiffuse: { value: null },
     uResolution: { value: [1440, 900] },
     uTime: { value: 0 },
+    uResolveEdges: { value: 0 },
     uSharpness: { value: 0.32 },
     uContrast: { value: 1.06 },
     uSaturation: { value: 1.05 },
@@ -957,6 +987,7 @@ export const CORONA_VFB_SHADER = {
     uniform vec2 uResolution;
     uniform float uTime;
     uniform float uSharpness;
+    uniform float uResolveEdges;
     uniform float uContrast;
     uniform float uSaturation;
     uniform float uWarmth;
@@ -1018,6 +1049,14 @@ export const CORONA_VFB_SHADER = {
       float sharpAmt = uSharpness * edgeGuard * (1.0 - uCloudImmersion * 0.85);
       vec3 sharpened = cCenter + (cCenter - avg) * sharpAmt;
       vec3 col = clamp(sharpened, mn - 0.02, mx + 0.02);
+      // Reuse the four neighbourhood taps to smooth oblique high-contrast
+      // edges along their tangent while keeping narrow frame details crisp.
+      if (uResolveEdges > .5) {
+        vec2 gradient = abs(vec2(luma(cE-cW),luma(cN-cS)));
+        float edge = smoothstep(.06,.28,min(gradient.x,gradient.y));
+        vec3 along = gradient.x > gradient.y ? (cN+cS)*.5 : (cE+cW)*.5;
+        col = mix(col,along,edge*.32);
+      }
 
       // VOLUMETRIC CLOUD-STRATUM IMMERSION VEIL (active only as camera plunges through 3D clouds!)
       if (uCloudImmersion > 0.003) {

@@ -1,5 +1,32 @@
 import { ParametricTowerEngine, prepareScene } from './tower3d.js';
 
+import * as THREE from 'three';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+
+// Blender exports one interleaved position / normal / UV buffer per shared profile.
+async function loadFacade() {
+  const response = await fetch('assets/waha.bin');
+  if (!response.ok) throw Error('Facade unavailable');
+  const data = await response.arrayBuffer();
+  const view = new DataView(data), parts = {};
+  for (let i = 0; i < data.byteLength;) {
+    const key = new TextDecoder().decode(new Uint8Array(data,i,12)).replaceAll('\0','');
+    const count = view.getUint32(i+12,true);
+    if (!count || count % 24) throw Error('Incomplete profile');
+    const buffer = new THREE.InterleavedBuffer(new Float32Array(data,i+16,count),8);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.InterleavedBufferAttribute(buffer,3,0));
+    geo.setAttribute('normal',new THREE.InterleavedBufferAttribute(buffer,3,3));
+    geo.setAttribute('uv',new THREE.InterleavedBufferAttribute(buffer,2,6));
+    geo.name = key;
+    parts[key] = geo;
+    i += 16 + count*4;
+  }
+  return parts;
+}
+const facadeReady = loadFacade().catch(() => null);
+const sunsetReady = new RGBELoader().loadAsync('assets/venice_sunset_1k.hdr').catch(() => null);
+
 const get = (id) => document.getElementById(id);
 const section = get('home'), stage = get('building'), host = get('webgl');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -78,6 +105,7 @@ async function enter(n, restoring = false) {
   engine.setCloudDiveProgress(1);
   engine.autoOrbit = false;
   engine.selectedFloor = n;
+  engine.streetView = false;
   const rec = engine.floorRecords[n - 1];
   if (rec) engine.targetLookY = rec.yCenter;
   engine.targetPolar = 1.42;
@@ -131,10 +159,37 @@ function hover(n) {
 // Reserve space for the title only in the opening view. Recenter the
 // projection for detail shots without moving the orbit pivot or hit targets.
 const title = stage.querySelector('.dv-tower-hero');
+// The wordmark is a physical plane beyond the facade, so the silhouette
+// and the water pass can both see it from their own camera positions.
+function makeTitle() {
+  const surface = document.createElement('canvas');
+  surface.width = 3072;
+  surface.height = 512;
+  const ctx = surface.getContext('2d');
+  ctx.fillStyle = '#fff9ed';
+  ctx.font = 'bold 430px Arial';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'right';
+  ctx.fillText('BURJ', 1210, 278, 1080);
+  ctx.font = 'bold 89px Arial';
+  ctx.fillText('AL', 1330, 170);
+  ctx.font = 'bold 430px Arial';
+  ctx.textAlign = 'left';
+  ctx.fillText('WAHA', 1732, 278, 1210);
+  const map = new THREE.CanvasTexture(surface);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(1,1),
+    new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,fog:false}));
+  plane.renderOrder = -10;
+  engine.scene.add(plane);
+  return plane;
+}
+let lettering;
 const controls = stage.querySelector('.building-foot');
 const views = [...stage.querySelectorAll('[data-cam]')];
 let viewW = 0, viewH = 0, composition = 1;
 function setView(name) {
+  stage.classList.toggle('street-view', name === 'street');
   for (const button of views) button.setAttribute('aria-pressed', String(button.dataset.cam === name));
 }
 function compose(dt, force = false) {
@@ -144,7 +199,8 @@ function compose(dt, force = false) {
   composition += (goal - composition) * (reduced ? 1 : 1 - Math.exp(-dt * 8));
   if (Math.abs(goal - composition) < .001) composition = goal;
   const wide = viewW >= 900 || viewW > viewH;
-  const dx = wide ? -.158 * viewW * composition : 0;
+  const dx = wide && viewW < 900 ? -.158 * viewW * composition : 0;
+  engine.titleAlpha = wide && viewW >= 900 ? composition : 0;
   const dy = wide ? 0 : -viewH * .052 * composition;
   if (viewW && viewH) engine.camera.setViewOffset(viewW,viewH,dx,dy,viewW,viewH);
   stage.style.setProperty('--copy', composition.toFixed(3));
@@ -184,6 +240,8 @@ function setHeroRevealed(on) {
 }
 
 function startCloudDive() {
+  engine.streetView = false;
+  engine.streetBlend = 0;
   setView('hero');
   if (reduced) return reset();
   flyDownActive = true;
@@ -212,6 +270,7 @@ function startCloudDive() {
 }
 
 function reset() {
+  engine.streetView = false;
   setView('hero');
   window.DV_TOWER_LOCKED = false;
   controls.inert = false;
@@ -336,11 +395,17 @@ try {
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   title.inert = controls.inert = true;
   stage.hidden = false;
+  // Preloads already run while modules are parsed. Allow the small profile
+  // buffer and the lighting source time to arrive on the first public visit.
+  const timeout = new Promise(resolve => setTimeout(resolve, 2400, null));
+  const [facade,duskSource] = await Promise.all([facadeReady,sunsetReady].map(p => Promise.race([p,timeout])));
+  if (!duskSource) sunsetReady.then(tex => tex?.dispose());
   engine = new ParametricTowerEngine(host, {
+    facade, duskSource,
     onFloorHover: hover,
     onFloorClick: enter,
     onManualOrbit: () => {
-      if (!window.DV_TOWER_LOCKED || views.some(b => b.getAttribute('aria-pressed') === 'true')) setView(null);
+      if (!engine.streetView && (!window.DV_TOWER_LOCKED || views.some(b => b.getAttribute('aria-pressed') === 'true'))) setView(null);
       flyDownActive = false;
       window.DV_TOWER_LOCKED = true;
       setHeroRevealed(true);
@@ -357,6 +422,8 @@ try {
   const markScrolled = () => { userScrolled = true; };
   const navigationEvents = ['wheel', 'touchmove', 'keydown'];
   navigationEvents.forEach(name => window.addEventListener(name, markScrolled, { passive:true }));
+  lettering = makeTitle();
+  engine.lettering = lettering;
   await prepareScene(engine).catch(error => console.warn('Shader warmup skipped', error));
   navigationEvents.forEach(name => window.removeEventListener(name, markScrolled));
   align();
@@ -441,18 +508,19 @@ try {
   // Preserve explicit quality choices between the tower and residence.
   const heroQBtn = get('hero-quality-toggle');
   const applyQuality = (mode) => {
-    const next = mode === 'ultra' ? 'ultra' : 'smooth';
+    const next = ['ultra','smooth'].includes(mode) ? mode : 'auto';
     if (engine.qualityMode !== next) {
       try { localStorage.setItem('dv-render-mode', next); } catch {}
       engine.setQualityMode(next);
     }
     if (heroQBtn) {
-      heroQBtn.setAttribute('aria-pressed', String(next === 'ultra'));
-      heroQBtn.textContent = next === 'ultra' ? 'Ultra' : 'Smooth';
+      heroQBtn.removeAttribute('aria-pressed');
+      heroQBtn.textContent = next[0].toUpperCase() + next.slice(1);
+      heroQBtn.title = 'Render quality · Auto → Ultra → Smooth';
     }
   };
   applyQuality(engine.qualityMode);
-  if (heroQBtn) heroQBtn.onclick = () => applyQuality(engine.qualityMode === 'ultra' ? 'smooth' : 'ultra');
+  if (heroQBtn) heroQBtn.onclick = () => applyQuality(({auto:'ultra',ultra:'smooth',smooth:'auto'})[engine.qualityMode]);
   window.addEventListener('dv:quality-change', (e) => applyQuality(e.detail));
 
   document.querySelectorAll('[data-tod]').forEach((btn) => {

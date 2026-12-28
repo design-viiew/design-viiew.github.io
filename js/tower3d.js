@@ -12,10 +12,10 @@ import { crescentGarden } from './planting.js';
 // ============================================================================
 
 import * as THREE from 'three';
-import { createComposer, setSamples, ultraPixelRatio } from './scene-pass.js';
+import { createComposer, setSamples, ultraPixelRatio, balanceFrames, savedQuality } from './scene-pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
 import {
@@ -43,7 +43,6 @@ import {
   createCurtainWallNormalMap,
   createOliveFoliageClusterTexture,
   deriveCoronaPBRMaps,
-  createCobblestoneMaps,
   createPavingMaps,
   createGolfTurfTexture,
   createGolfTurfNormalMap,
@@ -200,7 +199,7 @@ export async function prepareScene(engine) {
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), materials);
     fx.add(quad);
     if (materials.length) queue.push(renderer.compileAsync(fx, camera));
-    if (engine.fxaaPass?.material) {
+    if (engine.fxaaPass?.enabled) {
       renderer.setRenderTarget(null);
       quad.material = engine.fxaaPass.material;
       queue.push(renderer.compileAsync(fx, camera));
@@ -307,8 +306,7 @@ export class ParametricTowerEngine {
   _initThree() {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
-    let savedQ = 'ultra';
-    try { if (localStorage.getItem('dv-render-mode') === 'smooth') savedQ = 'smooth'; } catch (_) {}
+    const savedQ = savedQuality();
     this.qualityMode = savedQ;
     const isSmooth = savedQ === 'smooth';
 
@@ -326,6 +324,7 @@ export class ParametricTowerEngine {
       ? Math.min(window.devicePixelRatio || 1, 1.0)
       : ultraPixelRatio(IS_MOBILE);
     this.dpr = dpr;
+    this.nativeRatio = ultraPixelRatio(IS_MOBILE);
     this.maxAniso = Math.min(16, this.renderer.capabilities.getMaxAnisotropy());
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h);
@@ -347,16 +346,16 @@ export class ParametricTowerEngine {
     this.msaaTarget = new THREE.WebGLRenderTarget(rtWidth, rtHeight, {
       type: THREE.HalfFloatType,
       resolveDepthBuffer: false,
-      samples: isWebGL2 ? (isSmooth ? 0 : (IS_MOBILE ? 2 : 4)) : 0
+      samples: isWebGL2 && savedQ === 'ultra' ? (IS_MOBILE ? 2 : 4) : 0
     });
 
     // PHYSICALLY CORRECT CORONA VFB PIPELINE:
     // 1. RenderPass (Linear HDR 4x MSAA)
     // 2. UnrealBloomPass (Restrained HDR threshold 1.38)
     // 3. Corona HDR Pre-Tonemap Pass (Highlight Compress = 2.35 + Optical Sun Glare)
-    // 4. OutputPass (AgX ToneMapping + Linear -> sRGB)
+    // 4. AgX and sRGB transfer share the preceding shader.
     // 5. Corona VFB Post-Tonemap Pass (Cloud Immersion Veil + Halo-Free CAS + Filmic Toe + Blue-Noise Dither)
-    // 6. Subpixel FXAA Pass (Eliminates thin-mullion & specular shimmering)
+    // 6. Subpixel FXAA runs only on targets without MSAA.
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.08, 0.36, 1.38);
     this.bloomPass.enabled = !isSmooth;
 
@@ -366,26 +365,30 @@ export class ParametricTowerEngine {
     this.hdrPrePass.uniforms.uGlare.value = isSmooth ? 0.05 : 0.11;
     this.composer = createComposer(this, w, h);
 
-    this.composer.addPass(new OutputPass());
+    // Fold AgX and display transfer into the last linear-light pass.
+    this.hdrPrePass.material.toneMapped = false;
+    this.hdrPrePass.uniforms.toneMappingExposure = { value:this.renderer.toneMappingExposure };
 
     this.vfbPass = new ShaderPass(CORONA_VFB_SHADER);
     this.vfbPass.uniforms.uResolution.value = [rtWidth, rtHeight];
-    this.vfbPass.uniforms.uSharpness.value = 0.38;
+    this.vfbPass.uniforms.uSharpness.value = savedQ === 'auto' ? .62 : 0.38;
     this.vfbPass.uniforms.uContrast.value = 1.13;
     this.vfbPass.uniforms.uSaturation.value = 1.05;
     this.vfbPass.uniforms.uWarmth.value = 0.003;
     this.vfbPass.uniforms.uVignette.value = 0.14;
-    this.vfbPass.uniforms.uGrain.value = 0.0055;
+    this.vfbPass.uniforms.uGrain.value = 0.0038;
     this.vfbPass.uniforms.uCloudImmersion.value = 0.0;
     this.vfbPass.uniforms.uTimeNorm.value = this.timeNorm;
+    this.vfbPass.uniforms.uResolveEdges.value = savedQ === 'auto' ? 1 : 0;
     this.composer.addPass(this.vfbPass);
 
     this.fxaaPass = new ShaderPass(FXAAShader);
     this.fxaaPass.material.uniforms['resolution'].value.set(1 / rtWidth, 1 / rtHeight);
+    this.fxaaPass.enabled = isSmooth;
     this.composer.addPass(this.fxaaPass);
 
     this.envMaps = {
-      dusk: createCoronaHDRIEnvironment(this.renderer, 0.72, { width: 256, height: 128 })
+      dusk: this.callbacks.duskSource ? this._filterSunset(this.callbacks.duskSource) : createCoronaHDRIEnvironment(this.renderer, 0.72, { width: 256, height: 128 })
     };
     this.envTexture = this.envMaps.dusk;
     this.scene.environment = this.envTexture;
@@ -439,6 +442,13 @@ export class ParametricTowerEngine {
     };
     this.travertineTex = makeNeutralTex(220, 208, 190);
     this.oakTex = makeNeutralTex(178, 138, 98);
+    // Keep the same shader variant before and after worker-generated maps arrive.
+    this.neutralRoughness = makeNeutralTex(255,255,255);
+    this.neutralRoughness.colorSpace = THREE.NoColorSpace;
+    this._sharedRoomUniforms.uDistrict = { value: loader.load('assets/dubai-hills-dusk-pano.webp') };
+    const district = this._sharedRoomUniforms.uDistrict.value;
+    district.colorSpace = THREE.SRGBColorSpace;
+    district.wrapS = THREE.MirroredRepeatWrapping;
     setTimeout(() => {
       loader.load('assets/corona-travertine.webp', async (tex) => {
         tex.wrapS = THREE.MirroredRepeatWrapping;
@@ -499,7 +509,7 @@ export class ParametricTowerEngine {
     this.stoneNormalTex.anisotropy = maxA;
     this.copperMaps = createBrushedCopperMaps();
     this.curtainWallMaps = { normalMap: createCurtainWallNormalMap() };
-    this.cobbleMaps = createCobblestoneMaps();
+
     this.pavingMaps = createPavingMaps();
     this.turfTex = createGolfTurfTexture();
     this.turfTex.anisotropy = maxA;
@@ -549,6 +559,20 @@ export class ParametricTowerEngine {
           float coreCrease = smoothstep(0.0, 1.6, abs(vAoWorldPos.x + 1.45));
           coronaAO *= mix(0.72, 1.0, coreCrease);
           ` : ''}
+          ${mode === 'plaza' ? `
+          // The parked sedan and basin are fixed in the arrival court.
+          // Their broad contact penumbra survives grazing angles and night lighting.
+          vec2 localCar = mat2(.974,-.228,.228,.974) * (vAoWorldPos.xz - vec2(3.48,13.8));
+          vec2 hull = max(abs(localCar) - vec2(1.27,.41),0.);
+          float carShade = 1. - smoothstep(.0,.72,length(hull));
+          float basinShade = 1. - smoothstep(4.88,5.53,length(vAoWorldPos.xz - vec2(0.,23.)));
+          float entryShade = (1.-smoothstep(9.5,12.8,vAoWorldPos.z)) * (1.-smoothstep(5.,7.,abs(vAoWorldPos.x)));
+          float contact = 1.-max(.76*carShade,max(.56*basinShade,.38*entryShade));
+          reflectedLight.directDiffuse *= contact;
+          reflectedLight.directSpecular *= contact;
+          reflectedLight.indirectSpecular *= contact;
+          coronaAO *= contact;
+          ` : ''}
           reflectedLight.indirectDiffuse *= coronaAO;
           reflectedLight.indirectSpecular *= mix(0.55, 1.0, coronaAO);`
         );
@@ -566,6 +590,7 @@ export class ParametricTowerEngine {
     });
     this.reflectCamera = new THREE.PerspectiveCamera();
     this._waterFrustum = new THREE.Frustum();
+    this._waterBounds = new THREE.Box3();
     this._waterVP = new THREE.Matrix4();
     this.reflectMatrix = new THREE.Matrix4();
     this._reflectBias = new THREE.Matrix4().set(
@@ -592,19 +617,20 @@ export class ParametricTowerEngine {
     this.camera.updateMatrixWorld();
     this._waterVP.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     this._waterFrustum.setFromProjectionMatrix(this._waterVP);
-    this.golfLake.updateWorldMatrix(true,false);
-    this.ftnWaterMesh?.updateWorldMatrix(true,false);
-    if (!this._waterFrustum.intersectsObject(this.golfLake) &&
-        (!this.ftnWaterMesh || !this._waterFrustum.intersectsObject(this.ftnWaterMesh))) {
+    if (!this._waterFrustum.intersectsBox(this._waterBounds.setFromObject(this.golfLake)) &&
+        (!this.ftnWaterMesh || !this._waterFrustum.intersectsBox(this._waterBounds.setFromObject(this.ftnWaterMesh)))) {
       this._reflectFrame = 0;
       return;
     }
     if (!this._lastReflCam) this._lastReflCam = new THREE.Vector3(999, 999, 999);
-    const camMoved = this._lastReflCam.distanceToSquared(this.camera.position) > 0.05;
+    const travel = this._lastReflCam.distanceToSquared(this.camera.position);
     this._reflectFrame++;
     const forceInit = this._reflectFrame <= 2;
-    if (!forceInit && !camMoved && this._reflectFrame % 6 !== 0) return;
-    if (!forceInit && camMoved && this._reflectFrame % 2 !== 0) return;
+    // Reuse the last projective texture for small displacements. Refresh
+    // promptly on fast drags, lighting changes and the first visible frame.
+    const cadence = travel > 0.05 ? 4 : 12;
+    if (!forceInit && this._frameNum - this._lastReflectionFrame < cadence) return;
+    this._lastReflectionFrame = this._frameNum;
     this._lastReflCam.copy(this.camera.position);
 
     const planeY = this._reflectPlaneY;
@@ -689,6 +715,7 @@ export class ParametricTowerEngine {
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
+        uDescent: { value: 1 },
         uTimeNorm: { value: this.timeNorm },
         uTime: { value: 0 },
         uSunDir: { value: this.sunDir.clone() },
@@ -921,6 +948,7 @@ export class ParametricTowerEngine {
   setCloudDiveProgress(progress) {
     this.cloudDiveProgress = THREE.MathUtils.clamp(progress, 0, 1);
     const p = this.cloudDiveProgress;
+    this.skyMat.uniforms.uDescent.value = p;
 
     // 1. Horizontal Volumetric Cloud-Sea Strata: plush sunlit cumulus ocean parting softly along camera-to-crown sightline!
     const slabFade = 1.0 - THREE.MathUtils.smoothstep(p, 0.44, 0.90);
@@ -1540,7 +1568,31 @@ export class ParametricTowerEngine {
     this.siteGroup.add(carGroup);
   }
 
+  _syncEnvelope() {
+    for (const {batch,entries} of this.envelopeBatches) {
+      batch.count = 0;
+      for (const {floor,matrix} of entries) {
+        if (!floor.group.visible) batch.setMatrixAt(batch.count++,matrix);
+      }
+      batch.visible = batch.count > 0;
+      batch.instanceMatrix.needsUpdate = true;
+      batch.boundingSphere = null;
+    }
+  }
+
+  _filterSunset(source) {
+    const filter = new THREE.PMREMGenerator(this.renderer);
+    try {
+      this.sunsetTarget = filter.fromEquirectangular(source);
+      return this.sunsetTarget.texture;
+    } finally {
+      source.dispose();
+      filter.dispose();
+    }
+  }
+
   _buildTowerMassing() {
+    const parts = this.callbacks.facade || {};
     if (this.towerRoot) this.scene.remove(this.towerRoot);
     this.towerRoot = new THREE.Group();
     this.scene.add(this.towerRoot);
@@ -1558,7 +1610,7 @@ export class ParametricTowerEngine {
       : this._injectCoronaArchitecturalAO(new THREE.MeshPhysicalMaterial({
           map: this.travertineTex,
           normalMap: this.travertineDetail?.normalMap || this.stoneNormalTex,
-          roughnessMap: this.travertineDetail?.roughnessMap || null,
+          roughnessMap: this.travertineDetail?.roughnessMap || this.neutralRoughness,
           normalScale: new THREE.Vector2(0.58, 0.58),
           color: 0xD6C9B7,
           roughness: this.travertineDetail ? 1 : 0.58,
@@ -1622,7 +1674,7 @@ export class ParametricTowerEngine {
     this.oakSoffitMat = new THREE.MeshStandardMaterial({
       map: this.oakTex,
       normalMap: this.soffitDetail?.normalMap || this.stoneNormalTex,
-      roughnessMap: this.soffitDetail?.roughnessMap || null,
+      roughnessMap: this.soffitDetail?.roughnessMap || this.neutralRoughness,
       normalScale: new THREE.Vector2(0.45, 0.45),
       color: 0xDDB893,
       roughness: this.soffitDetail ? 1 : 0.62,
@@ -1663,11 +1715,12 @@ export class ParametricTowerEngine {
         shader.uniforms.uInteriorGlow = sharedUni.uInteriorGlow;
         shader.uniforms.uTimeNorm = sharedUni.uTimeNorm;
         shader.uniforms.uRoomSeed = { value: roomSeedOffset };
+        shader.uniforms.uDistrict = sharedUni.uDistrict;
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPosP;\nvarying vec3 vWorldNormP;')
           .replace(
             '#include <begin_vertex>',
-            '#include <begin_vertex>\nvec4 wpP = modelMatrix * vec4(transformed, 1.0);\nvWorldPosP = wpP.xyz;\nvWorldNormP = normalize(mat3(modelMatrix) * objectNormal);'
+            '#include <begin_vertex>\nvec4 wpP = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwpP = instanceMatrix * wpP;\n#endif\nwpP = modelMatrix * wpP;\nvWorldPosP = wpP.xyz;\nvWorldNormP = normalize(mat3(modelMatrix) * objectNormal);'
           );
         shader.fragmentShader = shader.fragmentShader
           .replace(
@@ -1676,6 +1729,7 @@ export class ParametricTowerEngine {
             uniform float uInteriorGlow;
             uniform float uTimeNorm;
             uniform float uRoomSeed;
+            uniform sampler2D uDistrict;
             varying vec3 vWorldPosP;
             varying vec3 vWorldNormP;
 
@@ -1709,7 +1763,7 @@ export class ParametricTowerEngine {
 
               // Occupancy & warm Corona Kelvin variation
               float nightW = smoothstep(0.74, 0.96, uTimeNorm);
-              float litProb = mix(0.29, 0.63, nightW);
+              float litProb = mix(0.10, 0.38, smoothstep(.38,.75,uTimeNorm)) + .23 * nightW;
               bool isLit = rnd1 < litProb;
               outLit = isLit ? (0.62 + 0.38 * rnd2) : 0.06;
 
@@ -1739,7 +1793,10 @@ export class ParametricTowerEngine {
                   // Recessed dark smoked-walnut library / travertine art niche with warm shelf LED
                   plaster = mix(vec3(0.14, 0.09, 0.06), vec3(0.72, 0.52, 0.32), smoothstep(0.70, 0.76, y01));
                 }
-                roomCol = plaster;
+                float slats = smoothstep(.4,.49,abs(fract(hit.x * 18.)-.5));
+                float wash = exp(-5. * (1. - y01));
+                roomCol = plaster * (0.65 + 0.35 * y01) + kelvin * wash * outLit;
+                if (rnd3 > .53 && abs(hit.x) > .22) roomCol *= vec3(.5,.32,.21) * (1.-.5*slats);
               } else if (abs(tHit - tCeilY) < 0.003) {
                 if (rd.y > 0.0) {
                   // 3D RECESSED COFFERED CEILING + PERIMETER 2700K LED COVE + DOWNLIGHTS!
@@ -1808,12 +1865,21 @@ export class ParametricTowerEngine {
              float horizon = exp(-abs(reflectedRay.y) * 9.0);
              vec3 glazing = mix(vec3(0.022,0.033,0.041),vec3(0.11,0.21,0.36), skyRatio);
              glazing += vec3(0.115,0.072,0.052) * horizon * smoothstep(0.42,0.72,uTimeNorm);
-             room3DCol += glazing * (1.0 - smoothstep(0.76,0.96,uTimeNorm)) * (0.78 - 0.48 * roomLitAmt);
+             // Project the existing skyline plate into the reflected view only.
+             // Mirrored azimuth sectors meet continuously at the atan seam.
+             vec2 districtUV = vec2(atan(reflectedRay.z, reflectedRay.x) * .63661977 + .5,
+                                    .49 + .68 * reflectedRay.y);
+             vec3 district = texture2D(uDistrict, districtUV).rgb;
+             float daylight = 1. - smoothstep(.74,.95,uTimeNorm);
+             float shade = smoothstep(.0,.24,fract((vWorldPosP.y - ${pHStr}) / ${fHStr}));
+             vec3 reflectedCity = mix(glazing,district, .78) * mix(vec3(.16,.24,.41),vec3(.86,.97,1.1),daylight);
+             room3DCol *= mix(.66,1.,shade);
              diffuseColor.rgb *= mix(room3DCol * 0.72 + glassBaseTint * 0.28, glassBaseTint, fresnelGlass * 0.74);`
           )
           .replace(
             '#include <emissivemap_fragment>',
-            `totalEmissiveRadiance = room3DCol * uInteriorGlow * (1.0 - fresnelGlass * 0.66) * (0.35 + 1.18 * roomLitAmt);`
+            `totalEmissiveRadiance = room3DCol * uInteriorGlow * (1.0 - fresnelGlass * 0.72) * (0.24 + 1.04 * roomLitAmt)
+              + reflectedCity * (.37 + fresnelGlass * .53) * (1. - .38 * roomLitAmt);`
           );
       };
       return mat;
@@ -1829,7 +1895,7 @@ export class ParametricTowerEngine {
       metalness: 0.38,
       clearcoat: 1.0,
       clearcoatRoughness: 0.02,
-      envMapIntensity: 1.72,
+      envMapIntensity: 1.16,
       transparent: isXray || isVoronoi,
       opacity: isXray ? 0.18 : (isVoronoi ? 0.30 : 1.0),
       depthWrite: !(isXray || isVoronoi),
@@ -2159,34 +2225,34 @@ export class ParametricTowerEngine {
     const leftX = -5.55, leftZ = 1.25;
 
     const rightSlabShape = buildRoundedRectShape(rightW, rightD, rightR);
-    const rightSlabGeo = new THREE.ExtrudeGeometry(rightSlabShape, {
+    const rightSlabGeo = parts.Terrace || new THREE.ExtrudeGeometry(rightSlabShape, {
       depth: 0.20, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2
     });
-    rightSlabGeo.rotateX(Math.PI / 2);
+    if (!parts.Terrace) rightSlabGeo.rotateX(Math.PI / 2);
 
-    const rightGlassStdGeo = new THREE.ExtrudeGeometry(
+    const rightGlassStdGeo = parts.Curve || new THREE.ExtrudeGeometry(
       buildRoundedRectShape(rightW - 1.45, rightD - 1.45, rightR - 0.65),
       { depth: this.floorH - 0.20, bevelEnabled: false }
     );
-    rightGlassStdGeo.rotateX(Math.PI / 2);
+    if (!parts.Curve) rightGlassStdGeo.rotateX(Math.PI / 2);
 
     // Recessed Sky-Loggia Curtain Wall (steps 2.35m inward so planted terrace sits INSIDE the slab with ZERO clipping!)
-    const rightGlassLoggiaGeo = new THREE.ExtrudeGeometry(
+    const rightGlassLoggiaGeo = parts.Recess || new THREE.ExtrudeGeometry(
       buildRoundedRectShape(rightW - 3.65, rightD - 3.65, Math.max(0.6, rightR - 1.45)),
       { depth: this.floorH - 0.20, bevelEnabled: false }
     );
-    rightGlassLoggiaGeo.rotateX(Math.PI / 2);
+    if (!parts.Recess) rightGlassLoggiaGeo.rotateX(Math.PI / 2);
 
-    const leftGlassGeo = new THREE.BoxGeometry(leftW - 0.52, this.floorH - 0.10, leftD - 0.52);
-    const leftSlabStdGeo = new THREE.BoxGeometry(leftW + 0.18, 0.16, leftD + 0.18);
-    const leftSlabBeltGeo = new THREE.BoxGeometry(leftW + 0.46, 0.28, leftD + 0.46);
+    const leftGlassGeo = parts.West || new THREE.BoxGeometry(leftW - 0.52, this.floorH - 0.10, leftD - 0.52);
+    const leftSlabStdGeo = parts.String || new THREE.BoxGeometry(leftW + 0.18, 0.16, leftD + 0.18);
+    const leftSlabBeltGeo = parts.Belt || new THREE.BoxGeometry(leftW + 0.46, 0.28, leftD + 0.46);
 
     const rightRailPts = buildRoundedRectPerimeterPoints(rightW - 0.12, rightD - 0.12, rightR, 7);
     const mullionGeo = new THREE.BoxGeometry(0.065, this.floorH - 0.20, 0.12);
     const railSegGeo = new THREE.BoxGeometry(1, 0.40, 0.038);
     const handrailSegGeo = new THREE.BoxGeometry(1, 0.038, 0.062);
-    const pilasterGeo = new THREE.BoxGeometry(0.28, this.floorH, 0.68);
-    const fineMullionGeo = new THREE.BoxGeometry(0.10, this.floorH, 0.34);
+    const pilasterGeo = parts.Fin || new THREE.BoxGeometry(0.28, this.floorH, 0.68);
+    const fineMullionGeo = parts.Cap || new THREE.BoxGeometry(0.10, this.floorH, 0.34);
     const loggiaColGeo = new THREE.CylinderGeometry(0.14, 0.14, this.floorH - 0.18, 12);
 
     // Collect cross-floor instance transforms (preserving per-floor slice indices for hover pull-out!)
@@ -2363,6 +2429,36 @@ export class ParametricTowerEngine {
         pilRange: [pilStart, pilMats.length],
         fineRange: [fineStart, fineMats.length]
       });
+    }
+
+    // Keep per-floor meshes for CPU picking and animated pull-outs. The rest
+    // share draw calls by geometry and material, including the four room seeds.
+    this.envelopeBatches = [];
+    if (!isXray && !isVoronoi) {
+      const buckets = new Map();
+      for (const floor of this.floorRecords) {
+        for (const mesh of [...floor.slabMeshes, ...floor.glassMeshes]) {
+          const key = mesh.geometry.id + '/' + mesh.material.id;
+          if (!buckets.has(key)) buckets.set(key, []);
+          mesh.updateMatrix();
+          const matrix = mesh.matrix.clone();
+          matrix.elements[13] += floor.group.position.y;
+          buckets.get(key).push({floor, matrix});
+        }
+      }
+      for (const [key, entries] of buckets) {
+        const [geometry, material] = key.split('/').map(Number);
+        const first = entries[0].floor;
+        const sample = [...first.slabMeshes, ...first.glassMeshes].find(
+          part => part.geometry.id === geometry && part.material.id === material);
+        const batch = new THREE.InstancedMesh(sample.geometry, sample.material, entries.length);
+        batch.castShadow = sample.castShadow;
+        batch.receiveShadow = sample.receiveShadow;
+        this.towerRoot.add(batch);
+        this.envelopeBatches.push({batch,entries});
+      }
+      for (const floor of this.floorRecords) floor.group.visible = false;
+      this._syncEnvelope();
     }
 
     // Spawn single tower-wide InstancedMeshes (6 draw calls total for ALL 40 floors' details!)
@@ -2831,6 +2927,7 @@ export class ParametricTowerEngine {
   }
 
   setTimeOfDay(norm) {
+    this._reflectFrame = 0;
     this.timeNorm = Math.max(0, Math.min(1, norm));
     this.skyMat.uniforms.uTimeNorm.value = this.timeNorm;
     this.oceanMat.uniforms.uTimeNorm.value = this.timeNorm;
@@ -2847,7 +2944,16 @@ export class ParametricTowerEngine {
     }
 
     const envKey = this.timeNorm > 0.80 ? 'night' : (this.timeNorm < 0.44 ? 'day' : 'dusk');
-    this.scene.environment = this._getEnvMap(envKey);
+    // Keep the same PMREM layout across lighting changes. Changing the
+    // cube-UV face size recompiles every reflective surface on the first click.
+    if (this.sunsetTarget) {
+      const daylight = 1 - THREE.MathUtils.smoothstep(this.timeNorm,.34,.72);
+      const darkness = THREE.MathUtils.smoothstep(this.timeNorm,.76,.95);
+      this.scene.environmentIntensity = (1 + daylight * .52 - darkness * .84) *
+        (this.weather === 'rain' ? .6 : 1);
+    } else {
+      this.scene.environment = this._getEnvMap(envKey);
+    }
 
     const sunAz = (0.22 - this.timeNorm * 1.12) * Math.PI;
     const sunEl = Math.sin((1.0 - Math.min(0.95, this.timeNorm)) * Math.PI * 0.88) * 0.56 - (this.timeNorm > 0.84 ? 0.14 : 0.0);
@@ -2874,6 +2980,7 @@ export class ParametricTowerEngine {
     this.sunLight.intensity = THREE.MathUtils.lerp(2.80, 0.34, nightW) * (this.weather === 'rain' ? 0.48 : 1.0);
     this.hemiLight.intensity = THREE.MathUtils.lerp(0.94, 0.36, nightW);
     this.renderer.toneMappingExposure = THREE.MathUtils.lerp(0.98, 1.06, nightW);
+
 
     const fogDay = new THREE.Color(0xB8D2EC);
     const fogSunset = new THREE.Color(0x827F91);
@@ -2923,7 +3030,15 @@ export class ParametricTowerEngine {
 
   focusWaypoint(preset) {
     this.autoOrbit = false;
-    if (preset === 'cityview') {
+    this.streetView = preset === 'street';
+    if (this.streetView) {
+      this.targetAzimuth = 1.29 + Math.round((this.azimuth - 1.29) / (2 * Math.PI)) * 2 * Math.PI;
+      this.targetRadius = 34;
+      this.targetPolar = Math.PI / 2;
+      this.targetLookY = 5.4;
+      this.targetLookOffset.set(0, 0, 0);
+      this.setCameraFov(this.camera.aspect < .8 ? 65 : 49);
+    } else if (preset === 'cityview') {
       this.targetAzimuth = 1.06;
       this.targetPolar = 1.25;
       this.targetRadius = 154;
@@ -3028,7 +3143,11 @@ export class ParametricTowerEngine {
         lastY = e.clientY;
         this.autoOrbit = false;
         this.targetAzimuth -= dx * 0.0055;
-        this.targetPolar = Math.max(0.45, Math.min(1.52, this.targetPolar - dy * 0.0042));
+        if (this.streetView) {
+          this.targetLookY = THREE.MathUtils.clamp(this.targetLookY + dy * this.targetRadius * .003, -3, 68);
+        } else {
+          this.targetPolar = THREE.MathUtils.clamp(this.targetPolar - dy * .0042, .45, 1.85);
+        }
         if (this.callbacks.onManualOrbit) this.callbacks.onManualOrbit();
       } else {
         this._pendingHover = { x: e.clientX, y: e.clientY };
@@ -3094,10 +3213,12 @@ export class ParametricTowerEngine {
 
   setAdaptiveDpr(nextDpr) {
     const maxCap = this.qualityMode === 'smooth' ? 1.0 : ultraPixelRatio(IS_MOBILE);
-    const clamped = THREE.MathUtils.clamp(nextDpr, 0.75, maxCap);
+    const clamped = THREE.MathUtils.clamp(nextDpr, 0.70, maxCap);
     if (Math.abs(clamped - this.dpr) < 0.04) return;
     this.dpr = clamped;
-    this.renderer.setPixelRatio(this.dpr);
+    // Resolve to the native display in the last pass. Keep UI and the
+    // contrast-adaptive reconstruction at full output resolution.
+    if (this.qualityMode !== 'auto') this.renderer.setPixelRatio(this.dpr);
     if (this.composer && this.composer.setPixelRatio) this.composer.setPixelRatio(this.dpr);
     this.resize();
   }
@@ -3109,12 +3230,17 @@ export class ParametricTowerEngine {
 
   setQualityMode(mode) {
     const smooth = mode === 'smooth';
-    this.qualityMode = smooth ? 'smooth' : 'ultra';
+    this.qualityMode = mode;
+    this.budget = null;
+    this.nativeRatio = ultraPixelRatio(IS_MOBILE);
     const baseDpr = ultraPixelRatio(IS_MOBILE);
     this.dpr = smooth ? Math.min(window.devicePixelRatio || 1, 1.0) : baseDpr;
     // Changing the DPR alone does not update MSAA on the composer's buffers.
-    const samples = smooth ? 0 : (IS_MOBILE ? 2 : 4);
+    const samples = mode === 'ultra' ? (IS_MOBILE ? 2 : 4) : 0;
     setSamples(this.msaaTarget, samples);
+    this.fxaaPass.enabled = smooth;
+    this.vfbPass.uniforms.uResolveEdges.value = mode === 'auto' ? 1 : 0;
+    this.vfbPass.uniforms.uSharpness.value = mode === 'auto' ? .62 : 0.38;
     if (this.bloomPass) this.bloomPass.enabled = !smooth;
     if (this.oceanMat && this.oceanMat.uniforms.uHasReflect) {
       this.oceanMat.uniforms.uHasReflect.value = smooth ? 0.0 : 1.0;
@@ -3140,7 +3266,8 @@ export class ParametricTowerEngine {
     const h = this.container.clientHeight || window.innerHeight;
     const aspect = w / Math.max(1, h);
     this.camera.aspect = aspect;
-    if (aspect < 0.85 && this.targetFov < 43) this.targetFov = 44;
+    if (this.streetView) this.targetFov = aspect < .85 ? 64 : 49;
+    else if (aspect < 0.85 && this.targetFov < 43) this.targetFov = 44;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     const rtW = Math.max(1, Math.floor(w * this.dpr));
@@ -3178,6 +3305,7 @@ export class ParametricTowerEngine {
     }
 
     const damp = 1 - Math.exp(-dt * 5.6);
+    this.streetBlend = THREE.MathUtils.lerp(this.streetBlend || 0, this.streetView ? 1 : 0, damp);
     this.azimuth += (this.targetAzimuth - this.azimuth) * damp;
     this.polar += (this.targetPolar - this.polar) * damp;
     this.radius += (this.targetRadius - this.radius) * damp;
@@ -3192,10 +3320,26 @@ export class ParametricTowerEngine {
     const sinP = Math.sin(this.polar);
     this.camera.position.set(
       Math.cos(this.azimuth) * sinP * this.radius + this.lookOffset.x,
-      Math.max(2.8, this.lookY + Math.cos(this.polar) * this.radius * 0.82),
+      THREE.MathUtils.lerp(Math.max(2.8, this.lookY + Math.cos(this.polar) * this.radius * 0.82),
+        .16 + 1.65 * this.floorH / 3.2, this.streetBlend),
       Math.sin(this.azimuth) * sinP * this.radius + this.lookOffset.z
     );
     this.camera.lookAt(this.lookOffset.x, this.lookY, this.lookOffset.z);
+
+    const sign = this.lettering;
+    if (sign) {
+      const reveal = THREE.MathUtils.smoothstep(this.cloudDiveProgress, .87, 1);
+      sign.visible = this.titleAlpha * reveal > .001;
+      if (sign.visible) {
+        const depth = this.radius + 23;
+        const h = 2 * depth * Math.tan(this.camera.fov * Math.PI / 360);
+        const w = Math.min(h * this.camera.aspect,h * 2.6);
+        sign.quaternion.copy(this.camera.quaternion);
+        sign.position.set(0,h*.123,-depth).applyQuaternion(sign.quaternion).add(this.camera.position);
+        sign.scale.set(w,w/6,1);
+        sign.material.opacity = this.titleAlpha * reveal;
+      }
+    }
 
     this.skyMat.uniforms.uTime.value = elapsed;
     this.oceanMat.uniforms.uTime.value = elapsed;
@@ -3304,6 +3448,7 @@ export class ParametricTowerEngine {
       this._raycastFloor(ph.x, ph.y);
     }
 
+    let envelopeChanged = false;
     const camDirX = Math.cos(this.azimuth);
     const camDirZ = Math.sin(this.azimuth);
 
@@ -3342,6 +3487,13 @@ export class ParametricTowerEngine {
         else if (this.unitFilter !== 'ALL' && st === this.unitFilter) nextTag = 'filter';
         else if (isSel) nextTag = 'selected';
 
+        if (this.envelopeBatches.length) {
+          const separate = nextTag !== 'base' || rec.pullOffset !== 0;
+          if (rec.group.visible !== separate) {
+            rec.group.visible = separate;
+            envelopeChanged = true;
+          }
+        }
         if (rec.stateTag !== nextTag) {
           rec.stateTag = nextTag;
           let sMat = this.bronzeMat;
@@ -3362,6 +3514,7 @@ export class ParametricTowerEngine {
       }
     }
 
+    if (envelopeChanged) this._syncEnvelope();
     if (this._shadowDirty && elapsed - this._lastShadowTime > 0.08) {
       this.renderer.shadowMap.needsUpdate = true;
       this._shadowDirty = false;
@@ -3372,5 +3525,6 @@ export class ParametricTowerEngine {
 
     if (this.vfbPass) this.vfbPass.uniforms.uTime.value = elapsed;
     this.composer.render();
+    balanceFrames(this);
   }
 }

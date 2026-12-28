@@ -88,6 +88,7 @@
   </div>
 
   <!-- Restore HUD Button (Clean Recording Mode) -->
+  <div id="walk-readout"><span id="walk-space"></span> <span id="walk-length"></span></div>
   <button id="restore-hud-btn" type="button" class="hud-btn active" title="Show Studio HUD (H)">Show HUD</button>
 
   <!-- 100VH TRI-ENGINE SPATIAL VIEWPORT -->
@@ -264,11 +265,13 @@
           <text x="75" y="81" fill="rgba(255,255,255,0.65)" font-size="5.6" font-family="JetBrains Mono" text-anchor="middle" pointer-events="none">SPA</text>
           <rect class="radar-room" data-rscene="bedroom" x="100" y="66" width="36" height="24" rx="1"/>
           <text x="118" y="81" fill="rgba(255,255,255,0.72)" font-size="5.5" font-family="JetBrains Mono" text-anchor="middle" pointer-events="none">BED</text>
+          <path id="walk-trace" fill="none" stroke="#ffd2a6" stroke-width="1.35" stroke-linecap="round" pointer-events="none"/>
           <g id="radar-cam" transform="translate(30, 46)">
             <path d="M0,0 L-11,-19 A21,21 0 0,1 11,-19 Z" fill="rgba(0,200,255,0.38)"/>
             <circle cx="0" cy="0" r="3.2" fill="#f1d6ac" stroke="#FFFFFF" stroke-width="1"/>
           </g>
         </svg>
+        <button type="button" id="retrace" disabled>Replay walk</button>
       </div>
 
       <!-- BOTTOM-LEFT: INTERACTIVE APPLIANCE, WATER, CABINET & LIGHTING BAR -->

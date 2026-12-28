@@ -8,10 +8,10 @@
 
 import * as THREE from 'three';
 import { buildGarden } from './sky-garden.js';
-import { createComposer, setSamples, ultraPixelRatio } from './scene-pass.js';
+import { createComposer, setSamples, ultraPixelRatio, balanceFrames, savedQuality } from './scene-pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
 import {
@@ -320,14 +320,14 @@ export class WalkablePenthouseEngine {
       antialias: false,
       powerPreference: 'high-performance'
     });
-    let savedQ = 'ultra';
-    try { if (localStorage.getItem('dv-render-mode') === 'smooth') savedQ = 'smooth'; } catch (_) {}
+    const savedQ = savedQuality();
     this.qualityMode = savedQ;
     const isSmooth = savedQ === 'smooth';
     const dpr = isSmooth
       ? Math.min(window.devicePixelRatio || 1, 1.0)
       : ultraPixelRatio(isMob);
     this.dpr = dpr;
+    this.nativeRatio = ultraPixelRatio(isMob);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h);
     this.renderer.toneMapping = THREE.AgXToneMapping !== undefined ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
@@ -354,7 +354,7 @@ export class WalkablePenthouseEngine {
     this.msaaTarget = new THREE.WebGLRenderTarget(rtW, rtH, {
       type: THREE.HalfFloatType,
       resolveDepthBuffer: false,
-      samples: isWebGL2 ? (isSmooth ? 0 : (isMob ? 2 : 4)) : 0
+      samples: isWebGL2 && savedQ === 'ultra' ? (isMob ? 2 : 4) : 0
     });
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.07, 0.36, 1.35);
     this.bloomPass.enabled = !isSmooth;
@@ -365,20 +365,23 @@ export class WalkablePenthouseEngine {
     this.hdrPrePass.uniforms.uGlare.value = isSmooth ? 0.04 : 0.08;
     this.composer = createComposer(this, w, h);
 
-    this.composer.addPass(new OutputPass());
+    this.hdrPrePass.material.toneMapped = false;
+    this.hdrPrePass.uniforms.toneMappingExposure = { value:this.renderer.toneMappingExposure };
 
     this.vfbPass = new ShaderPass(CORONA_VFB_SHADER);
     this.vfbPass.uniforms.uResolution.value = [rtW, rtH];
-    this.vfbPass.uniforms.uSharpness.value = 0.28;
+    this.vfbPass.uniforms.uSharpness.value = savedQ === 'auto' ? .62 : 0.28;
     this.vfbPass.uniforms.uContrast.value = 1.14;
     this.vfbPass.uniforms.uSaturation.value = 1.04;
     this.vfbPass.uniforms.uWarmth.value = 0.018;
     this.vfbPass.uniforms.uVignette.value = 0.13;
     this.vfbPass.uniforms.uGrain.value = 0.005;
+    this.vfbPass.uniforms.uResolveEdges.value = savedQ === 'auto' ? 1 : 0;
     this.composer.addPass(this.vfbPass);
 
     this.fxaaPass = new ShaderPass(FXAAShader);
     this.fxaaPass.material.uniforms['resolution'].value.set(1 / rtW, 1 / rtH);
+    this.fxaaPass.enabled = isSmooth;
     this.composer.addPass(this.fxaaPass);
 
     this._captureInteriorCubeReflections();
@@ -3286,6 +3289,8 @@ export class WalkablePenthouseEngine {
   // PUBLIC ROOM TELEPORT & INTERACTIVE APPLIANCE TOGGLES
   // =========================================================================
   teleportToRoom(roomKey, withGlide = false) {
+    this.routeBreak = true;
+    this.introDistance = 0;
     this.stopWalking();
     this.hoveredInteractable = null;
     this.seated = false;
@@ -3341,6 +3346,8 @@ export class WalkablePenthouseEngine {
     const ux = THREE.MathUtils.clamp((this.pos.x - (-6.2)) / 20.8, 0, 1);
     const uz = THREE.MathUtils.clamp((this.pos.z - (-7.2)) / 16.4, 0, 1);
     return {
+      metres: this.walkMetres || 0,
+      jump: this.routeBreak,
       rx: 8 + ux * 124,
       ry: 8 + uz * 80,
       rotDeg: -THREE.MathUtils.radToDeg(this.yaw)
@@ -3753,10 +3760,12 @@ export class WalkablePenthouseEngine {
   setAdaptiveDpr(nextDpr) {
     const isMob = window.matchMedia && (window.matchMedia('(pointer:coarse)').matches || window.innerWidth < 820);
     const maxCap = this.qualityMode === 'smooth' ? 1.0 : ultraPixelRatio(isMob);
-    const clamped = THREE.MathUtils.clamp(nextDpr, 0.75, maxCap);
+    const clamped = THREE.MathUtils.clamp(nextDpr, 0.70, maxCap);
     if (Math.abs(clamped - this.dpr) < 0.04) return;
     this.dpr = clamped;
-    this.renderer.setPixelRatio(this.dpr);
+    // Resolve to the native display in the last pass. Keep UI and the
+    // contrast-adaptive reconstruction at full output resolution.
+    if (this.qualityMode !== 'auto') this.renderer.setPixelRatio(this.dpr);
     if (this.composer && this.composer.setPixelRatio) this.composer.setPixelRatio(this.dpr);
     this.resize();
   }
@@ -3769,13 +3778,18 @@ export class WalkablePenthouseEngine {
   setQualityMode(mode) {
     const smooth = mode === 'smooth';
     const isMob = window.matchMedia && (window.matchMedia('(pointer:coarse)').matches || window.innerWidth < 820);
-    this.qualityMode = smooth ? 'smooth' : 'ultra';
+    this.qualityMode = mode;
+    this.budget = null;
+    this.nativeRatio = ultraPixelRatio(isMob);
     this.dpr = smooth
       ? Math.min(window.devicePixelRatio || 1, 1.0)
       : ultraPixelRatio(isMob);
     // Changing the DPR alone does not update MSAA on the composer's buffers.
-    const samples = smooth ? 0 : (isMob ? 2 : 4);
+    const samples = mode === 'ultra' ? (isMob ? 2 : 4) : 0;
     setSamples(this.msaaTarget, samples);
+    this.fxaaPass.enabled = smooth;
+    this.vfbPass.uniforms.uResolveEdges.value = mode === 'auto' ? 1 : 0;
+    this.vfbPass.uniforms.uSharpness.value = mode === 'auto' ? .62 : 0.28;
     if (this.bloomPass) this.bloomPass.enabled = !smooth;
     if (this.hdrPrePass && this.hdrPrePass.uniforms.uGlare) {
       this.hdrPrePass.uniforms.uGlare.value = smooth ? 0.04 : 0.08;
@@ -3848,6 +3862,7 @@ export class WalkablePenthouseEngine {
       }
       const walked = Math.hypot(this.targetPos.x-startX,this.targetPos.z-startZ);
       if (!this.seated && !this.inBed && walked > 0 && walked < .15) {
+        this.walkMetres = (this.walkMetres || 0) + walked;
         this.stepDistance += walked;
         if (this.stepDistance >= .69) {
           this.stepDistance -= .69;
@@ -3869,6 +3884,9 @@ export class WalkablePenthouseEngine {
         this.gardenIntro += dt;
         const ease = (a,b) => THREE.MathUtils.smootherstep(this.gardenIntro,a,b);
         const approach = ease(0,3.9), lift = ease(3.6,7.2), settle = ease(7.3,10);
+        const displacement = Math.hypot(.82,1.51) * approach;
+        this.walkMetres = (this.walkMetres || 0) + displacement - (this.introDistance || 0);
+        this.introDistance = displacement;
         this.pos.set(.98-.82*approach,1.61-.34*approach+.37*lift,3.04-1.51*approach);
         this.targetPos.copy(this.pos);
         this.targetYaw = this.yaw = .58+.23*approach-.26*lift;
@@ -3914,10 +3932,11 @@ export class WalkablePenthouseEngine {
       const pTitle = activePrompt ? activePrompt.title : '';
       const pAction = activePrompt ? activePrompt.getActionText() : '';
       const sig = `${roomKey}|${pTitle}|${pAction}`;
-      const rSig = `${Math.round(radar.rx)}|${Math.round(radar.ry)}|${Math.round(radar.rotDeg)}`;
+      const rSig = `${radar.jump}|${radar.metres.toFixed(1)}|${Math.round(radar.rx)}|${Math.round(radar.ry)}|${Math.round(radar.rotDeg)}`;
       if (sig !== this._lastPromptSig || rSig !== this._lastRadarSig) {
         this._lastPromptSig = sig;
         this._lastRadarSig = rSig;
+        this.routeBreak = false;
         this.callbacks.onPromptUpdate(activePrompt ? { title: pTitle, action: pAction } : null, roomKey, radar);
       }
     }
@@ -4165,6 +4184,7 @@ export class WalkablePenthouseEngine {
     if (this.getCurrentRoomKey() === 'spa') this._refreshSpaMirror();
     if (this.vfbPass) this.vfbPass.uniforms.uTime.value = elapsed;
     this.composer.render();
+    balanceFrames(this);
   }
 }
 

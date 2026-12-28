@@ -985,7 +985,27 @@ export function buildWorldPlus(engine, options = {}) {
   // STAGE 3: FEATHERED DATE PALMS & BOTANICAL OLIVE/CYPRESS GROVES
   // =========================================================================
   const buildStage3PalmsAndVillas = () => {
-    const { crown:frondsGeo, bark:trunkNon } = datePalm(rng(413));
+    const { crown:frondsGeo, bark:trunkNon, arch, stem } = datePalm(rng(413));
+    const leafMap=canvasTex(256,768,(ctx,w,h)=>{
+      const rand=rng(392);
+      ctx.fillStyle='#796435';
+      ctx.fillRect(124,0,8,h);
+      for(let i=0;i<46;i++) for(const side of [-1,1]){
+        const t=.08+.85*(i+rand()*.45)/46;
+        const x=w/2+side*(26+91*Math.sin(t*Math.PI)**.69)*(.87+.13*rand());
+        const y=h*(1-t);
+        const end=y-(.04+.095*t)*h;
+        ctx.fillStyle='hsl('+(68+rand()*26)+',32%,'+(26+rand()*19)+'%)';
+        ctx.beginPath();ctx.moveTo(128,y+7);
+        ctx.quadraticCurveTo((128+x)/2,y-6,x,end);
+        ctx.quadraticCurveTo((128+x)/2,y-24,128,y-7);
+        ctx.fill();
+      }
+    });
+    const foliage=windMat(new THREE.MeshStandardMaterial({
+      map:leafMap,color:0x91ab80,side:THREE.DoubleSide,alphaTest:.34,roughness:.89,envMapIntensity:.35
+    }),shared,.085,1.28,8.5);
+    const stemMat=new THREE.MeshStandardMaterial({color:0x806348,roughness:.98});
     const palmFrondMat = windMat(new THREE.MeshStandardMaterial({
       color:0x91ab80,vertexColors:true, side:THREE.DoubleSide, roughness:.89,
       emissive:0x111706,emissiveIntensity:.16,envMapIntensity:.35
@@ -1029,7 +1049,43 @@ export function buildWorldPlus(engine, options = {}) {
         tint(leaves,i,new THREE.Color().setHSL(.19+palmRandom()*.1,.29,.74+palmRandom()*.23));
         shadows.setMatrixAt(i,TRS(x,y+.015,z,0,3.9*s,1,3.9*s));
       });
-      world.add(trunks,leaves,shadows);
+      const distant=inst(arch,foliage,spots.length,{shadow:true});
+      const stems=inst(stem,stemMat,spots.length,{shadow:true,receive:true});
+      const placements=spots.map(([x,z,s],i)=>{
+        const matrix=new THREE.Matrix4(), tint=new THREE.Color();
+        leaves.getMatrixAt(i,matrix);
+        leaves.getColorAt(i,tint);
+        return {x,z,s,matrix,tint,near:null};
+      });
+      function selectDetail(){
+        const eye=engine.camera.position;
+        let changed=false;
+        for(const tree of placements){
+          const limit=tree.s*(tree.near?55:48);
+          const near=(eye.x-tree.x)**2+(eye.y-6)**2+(eye.z-tree.z)**2 < limit*limit;
+          if(tree.near!==near){ tree.near=near;changed=true; }
+        }
+        if(!changed)return;
+        leaves.count=distant.count=0;
+        for(const {matrix,tint,near} of placements){
+          const fronds=near?leaves:distant, wood=near?trunks:stems;
+          const i=fronds.count++;
+          fronds.setMatrixAt(i,matrix);fronds.setColorAt(i,tint);
+          wood.setMatrixAt(i,matrix);wood.count=fronds.count;
+        }
+        stems.count=distant.count;
+        trunks.count=leaves.count;
+        for(const m of [trunks,leaves,stems,distant]){
+          m.visible=m.count>0;
+          m.instanceMatrix.needsUpdate=true;
+          if(m.instanceColor)m.instanceColor.needsUpdate=true;
+          m.boundingSphere=null;
+        }
+      }
+      distant.setColorAt(0,new THREE.Color());
+      selectDetail();
+      updaters.push(selectDetail);
+      world.add(trunks,leaves,shadows,stems,distant);
     };
     const rows = Array.from({length:8},()=>[]);
     for (const spot of palmSpots) {
@@ -1145,7 +1201,16 @@ export function buildWorldPlus(engine, options = {}) {
       v.g.push(box(5,2.42,.14,0xffffff,cx,1.67,rear));
       for (let j=-3;j<=3;j++) v.w.push(box(.09,2.66,.38,BRONZE,cx+j*.81,1.67,rear-.1));
       v.r.push(box(5.82,.15,1.24,WOOD,cx,3.03,rear-.49));
+      // Stone plinth extends into uneven ground, with a recessed reveal.
+      v.w.push(box(17.6,1.56,15.4,0x706759,0,-.78,0));
       v.w.push(box(17.8,.14,15.6,0xb8a58b,0,.065,0));
+      for(let j=0;j<9;j++) {
+        v.w.push(box(.105,2.85,.23,BRONZE,cx-2.58+j*.645,1.62,rear-.18));
+      }
+      for(const side of [-1,1]){
+        v.w.push(box(.55,.73,13.1,0x435634,side*8.16,.52,.3));
+        v.w.push(box(.13,.54,13.4,0xab9d82,side*7.86,.34,.3));
+      }
       // Landscaped perimeter low garden wall + lush Mediterranean cypress hedge strip
       v.w.push(box(17.8,0.82,0.34,TRAV,0,0.41,-7.65));
       v.w.push(box(0.34,0.82,15.6,TRAV,-8.75,0.41,0));
@@ -1301,10 +1366,16 @@ export function buildWorldPlus(engine, options = {}) {
 
     const roundList = treeSpots.filter(t => t.k === 0);
     const tallList = treeSpots.filter(t => t.k === 1);
-    const addTreeGroup = (list, crown) => {
+    // The remote groves keep their canopy and shadows. Omit twigs that
+    // project to less than a pixel, retaining full trees along the camera path.
+    const remoteStem = mergeColored([
+      part(new THREE.CylinderGeometry(.10,.25,3.9,6,1,true),0x503d29,0,1.95,0,1,1,1,0,false),
+      part(new THREE.CylinderGeometry(.055,.105,1.7,4,1,true).rotateZ(-.55),0x574432,.42,2.86,.12,1,1,1,0,false)
+    ]);
+    const addTreeGroup = (list, crown, distant) => {
       if (!list.length) return;
       const fol = inst(crown, canopyMat, list.length, { shadow: true });
-      const trk = inst(treeTrunkGeo, barkMat, list.length, { shadow: true });
+      const trk = inst(distant ? remoteStem : treeTrunkGeo, barkMat, list.length, { shadow: true });
       const blb = makeBlobs(list.length);
       list.forEach((t, i) => {
         const ry = R() * Math.PI * 2;
@@ -1322,12 +1393,16 @@ export function buildWorldPlus(engine, options = {}) {
     // Cull groves outside the camera frustum as groups, including their
     // detailed branches and shadow casters. Keep every visible tree intact.
     for (const [trees,crown] of [[roundList,oliveCrown],[tallList,cypressCrown]]) {
-      const patches = Array.from({length:6}, () => []);
+      const patches = Array.from({length:12}, () => []);
       for (const t of trees) {
-        const column = t.x < -85 ? 0 : (t.x < 85 ? 1 : 2);
-        patches[column + (t.z > 0 ? 3 : 0)].push(t);
+        const column = THREE.MathUtils.clamp(Math.floor((t.x+180)/90),0,3);
+        const row = THREE.MathUtils.clamp(Math.floor((t.z+120)/80),0,2);
+        patches[column + 4*row].push(t);
       }
-      for (const patch of patches) addTreeGroup(patch,crown);
+      for (const patch of patches) {
+        addTreeGroup(patch.filter(t=>Math.hypot(t.x,t.z)<85),crown,false);
+        addTreeGroup(patch.filter(t=>Math.hypot(t.x,t.z)>=85),crown,true);
+      }
     }
 
     // Swaying ornamental grass tufts around shoreline & fairways
@@ -1441,7 +1516,34 @@ export function buildWorldPlus(engine, options = {}) {
     }
     skyGroup.add(new THREE.Mesh(mergeTextured(blocks),skylineMat));
 
-    // Merge all 23 Burj Khalifa stepped spire tiers into 1 single draw call!
+    // Streets follow the arc of the outer district. Leave the central
+    // view through to Downtown clear. Each sector can be culled as a unit.
+    for(let sector=0;sector<12;sector++) {
+      const neighbourhood=[];
+      const bearing=(sector+.5)*Math.PI/6;
+      const cluster=.5+.5*Math.cos(bearing*4+.6);
+      for(let j=0;j<42;j++) {
+        const a=(sector+(j%14+district()*.65)/14)*Math.PI/6;
+        const r=218+Math.floor(j/14)*47+district()*19;
+        const x=r*Math.sin(a), z=r*Math.cos(a);
+        const h=2+district()**2*(8+cluster*17)*(z<-150?.43:1);
+        const w=4+district()*4, d=4+district()*5;
+        const angle=Math.round(a*4)/4;
+        const add=(width,height,depth,y)=>{
+          const block=new THREE.BoxGeometry(width,height,depth);
+          const uv=block.attributes.uv;
+          for(let k=0;k<uv.count;k++)uv.setXY(k,uv.getX(k)*width/7,uv.getY(k)*height/22);
+          block.rotateY(angle);block.translate(x,y,z);
+          neighbourhood.push(block);
+        };
+        add(w,h+1,d,(h-1)*.5);
+        add(w*.62,1.1,d*.55,h+.55);
+        if(h>14)add(w*.33,1.28,d*.31,h+1.74);
+      }
+      world.add(new THREE.Mesh(mergeTextured(neighbourhood),skylineMat));
+    }
+
+    // Stepped spire and three radial wings.
     const bkGeos = [];
     const tiers = [
       { r: 5.0, h: 16, y: 8 }, { r: 4.1, h: 16, y: 24 }, { r: 3.3, h: 16, y: 40 },
@@ -1466,13 +1568,18 @@ export function buildWorldPlus(engine, options = {}) {
     dyn.bkBeacons.push(beaconMat);
     skyGroup.add(bkGroup);
 
-    const classes = [14, 21, 28, 37, 46, 56].map((h, ci) => {
+    const classes = [12, 19, 27, 34, 43, 54].map((h, ci) => {
       const parts = [];
       const base = new THREE.BoxGeometry(6.2, h, 6.2);
       base.translate(0, h * 0.5, 0);
       const uv0 = base.attributes.uv;
       for (let i = 0; i < uv0.count; i++) uv0.setXY(i, uv0.getX(i) * 0.85, uv0.getY(i) * (h / 24));
       parts.push(base);
+      // Offset services, terraces and a narrow roof shadow distinguish silhouettes.
+      parts.push(new THREE.BoxGeometry(6.4,.28,6.4).translate(0,h+.12,0));
+      parts.push(new THREE.BoxGeometry(3.1,1.9,2.7).translate(-.74,h+.95,.7));
+      if(ci%2)parts.push(new THREE.BoxGeometry(2.8,h*.71,5.5).translate(3.1,h*.355,.1));
+      if(ci>=2)parts.push(new THREE.CylinderGeometry(.055,.085,5,6).translate(1.4,h*(ci>=3?1.22:1)+2.35,.1));
       // Add architectural stepped crowns on taller Downtown Dubai skyline silhouettes (eliminates flat cardboard boxes!)
       if (ci >= 3) {
         const crownH = h * 0.22;

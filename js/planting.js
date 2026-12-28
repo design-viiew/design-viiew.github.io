@@ -4,6 +4,10 @@ import * as THREE from 'three';
 // The central rib and the leaflets share the same curve and wind field.
 export function datePalm(random) {
   const pos=[], rgb=[], faces=[];
+  // Same frond centerlines at a distance. Individual leaflets are resolved
+  // in a coverage map when a leaflet is smaller than a screen pixel.
+  const strips=[], indices=[], uv=[];
+
   const tone=new THREE.Color();
   function vertex(x,y,z,k) {
     pos.push(x,y,z);
@@ -28,6 +32,18 @@ export function datePalm(random) {
       const y=base+R*(Math.cos(pitch-bend*t)-Math.cos(pitch))+across*t*twist;
       vertex(.42+radius*c-across*s,y-drop,radius*s+across*c,k);
     };
+    for(let j=0;j<=8;j++){
+      const t=j/8, a=pitch-bend*t;
+      const radius=R*(Math.sin(pitch)-Math.sin(a));
+      const elevation=base+R*(Math.cos(a)-Math.cos(pitch));
+      const first=strips.length/3;
+      for(const side of [-1,0,1]){
+        const u=side*.65;
+        strips.push(.42+radius*c-u*s,elevation+u*t*twist-Math.abs(u)*(.3+.45*age),radius*s+u*c);
+        uv.push(side*.5+.5,t);
+      }
+      if(j)for(const k of [first,first+1])indices.push(k-3,k-2,k,k,k-2,k+1);
+    }
     tone.setHex(0x928357);
     for(let j=0;j<=13;j++){
       const t=j/13,w=.046*(1-t)+.006;
@@ -72,7 +88,16 @@ export function datePalm(random) {
   }
   bark.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   bark.computeVertexNormals();
-  return {crown,bark};
+  const arch=new THREE.BufferGeometry();
+  arch.setAttribute('position',new THREE.Float32BufferAttribute(strips,3));
+  arch.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  arch.setIndex(indices);
+  arch.computeVertexNormals();
+  const stem=new THREE.CylinderGeometry(.215,.275,6.82,10,7,true).translate(0,3.41,0);
+  const vert=stem.attributes.position;
+  for(let i=0;i<vert.count;i++)vert.setX(i,vert.getX(i)+.42*(vert.getY(i)/6.82)**2);
+  stem.computeVertexNormals();
+  return {crown,bark,arch,stem};
 }
 
 // A low continuous planting bed with a stone edging and irregular tufts of liriope.

@@ -82,16 +82,19 @@
   btnProToggle.onclick = () => { proExpanded = !proExpanded; syncProVis(); };
 
   // ---- 0. Quality Mode Toggle (Ultra Realism vs Smooth 60 FPS)
-  let qualityMode = 'ultra';
-  try { if (localStorage.getItem('dv-render-mode') === 'smooth') qualityMode = 'smooth'; } catch (_) {}
+  let qualityMode = 'auto';
+  try {
+    const preference=localStorage.getItem('dv-render-mode');
+    if(['ultra','smooth'].includes(preference)) qualityMode=preference;
+  } catch {}
   const syncQualityBtn = () => {
-    btnQuality.textContent = qualityMode === 'smooth' ? 'Smooth' : 'Ultra';
+    btnQuality.textContent = qualityMode[0].toUpperCase()+qualityMode.slice(1);
     btnQuality.classList.toggle('active', qualityMode === 'ultra');
-    btnQuality.setAttribute('aria-pressed', String(qualityMode === 'ultra'));
+    btnQuality.title = 'Render quality · Auto → Ultra → Smooth';
   };
   syncQualityBtn();
   function setQuality(next) {
-    qualityMode = next === 'smooth' ? 'smooth' : 'ultra';
+    qualityMode = ['ultra','smooth'].includes(next) ? next : 'auto';
     for (const engine of [window.DV?.tower3D, window.DV?.interior3D]) {
       if (engine && engine.qualityMode !== qualityMode) engine.setQualityMode(qualityMode);
     }
@@ -99,12 +102,12 @@
   }
   window.addEventListener('dv:quality-change', event => setQuality(event.detail));
   btnQuality.onclick = () => {
-    setQuality(qualityMode === 'smooth' ? 'ultra' : 'smooth');
+    setQuality(({auto:'ultra',ultra:'smooth',smooth:'auto'})[qualityMode]);
     try { localStorage.setItem('dv-render-mode', qualityMode); } catch (_) {}
     if (window.frameElement?.id === 'residence') {
       parent.dispatchEvent(new CustomEvent('dv:quality-change', {detail:qualityMode}));
     }
-    toast(qualityMode === 'smooth'
+    toast(qualityMode === 'auto' ? 'Auto adjusts resolution to keep movement smooth' : qualityMode === 'smooth'
       ? 'Smooth mode — planar reflections & bloom off'
       : 'Ultra mode — planar reflections & bloom enabled');
   };

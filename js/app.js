@@ -255,6 +255,43 @@ import {
 
   let tower3D = null;
   let interior3D = null;
+  const trace = document.getElementById('walk-trace');
+  const replay = document.getElementById('retrace');
+  const route = [];
+  let previousMetres = -1;
+  let lastFloor;
+  function updateRoute(room, point) {
+    const title = {reception:'Lounge',kitchen:'Kitchen',terrace:'Sky terrace',spa:'Spa',bedroom:'Bedroom',cinema:'Cinema'};
+    document.getElementById('walk-space').textContent = title[room] || '';
+    const metres = point.metres || 0;
+    if (lastFloor !== state.activeFloor || metres < previousMetres) {
+      lastFloor = state.activeFloor;
+      route.length = 0;
+      previousMetres = -1;
+      trace.removeAttribute('d');
+      replay.disabled = true;
+    }
+    const distance = metres.toFixed(1) + ' m';
+    document.getElementById('walk-length').textContent = distance;
+    replay.textContent = 'Replay walk · ' + distance;
+    if (!point.jump && metres - previousMetres < .12) return;
+    const move = point.jump || !route.length;
+    route.push((move ? 'M' : 'L') + point.rx.toFixed(1) + ' ' + point.ry.toFixed(1));
+    if (route.length > 600) {
+      route.shift();
+      route[0] = 'M' + route[0].slice(1);
+    }
+    previousMetres = metres;
+    trace.setAttribute('d',route.join(' '));
+    if (!move) replay.disabled = false;
+  }
+  replay.onclick = () => {
+    const length = trace.getTotalLength();
+    if (length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      trace.animate([{strokeDasharray:length+' '+length,strokeDashoffset:length},
+        {strokeDasharray:length+' '+length,strokeDashoffset:0}],{duration:2400});
+    } else trace.animate([{opacity:.3},{opacity:1}],{duration:400});
+  };
   let intRenderer = null;
   let intScene = null;
   let intCam = null;
@@ -329,6 +366,7 @@ import {
 
         const radCam = document.getElementById('radar-cam');
         if (radCam && radarCoords) {
+          updateRoute(currentRoom, radarCoords);
           radCam.setAttribute('transform', `translate(${radarCoords.rx.toFixed(1)}, ${radarCoords.ry.toFixed(1)}) rotate(${radarCoords.rotDeg.toFixed(1)})`);
         }
       }

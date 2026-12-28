@@ -199,12 +199,22 @@ function quote() {
 }
 quote();
 
+const visit = $('#visit-date');
+const today = new Date();
+visit.min = new Date(today - today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+visit.onchange = () => {
+  const text = $('#brief textarea');
+  const body = text.value.replace(/\nPreferred consultation date: \d{4}-\d{2}-\d{2}/g,'');
+  text.value = body + (visit.value && visit.validity.valid ? '\nPreferred consultation date: ' + visit.value : '');
+  $('#copy').textContent = 'Copy request';
+};
 $('#request').onclick = () => {
   const ta = $('#brief textarea');
   const base = quote();
   if (ta.dataset.base !== base) {
     ta.value = base;
     ta.dataset.base = base;
+    visit.onchange();
   }
   $('#copy').textContent = 'Copy request';
   $('#brief').showModal();
@@ -221,6 +231,7 @@ if ($('#export-pdf')) {
 }
 $('#copy').onclick = async () => {
   try {
+    if (!visit.reportValidity()) return;
     const message = $('#brief textarea').value;
     await navigator.clipboard.writeText(window.DV_COMPOSE_BRIEF?.(message) ?? message);
     $('#copy').textContent = 'Copied ✓';

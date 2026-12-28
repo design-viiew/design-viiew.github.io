@@ -37,8 +37,16 @@
 <script>
 if (!new URLSearchParams(location.search).has('stills')) {
   document.documentElement.classList.add('loading-tower');
-  for (const file of ['building','vendor/three/build/three.module','tower3d','world-plus','planting','shaders','scene-pass','pbr-textures','surface-maps',
-      ...['Pass','RenderPass','EffectComposer','OutputPass','UnrealBloomPass','ShaderPass'].map(name => 'vendor/three/examples/jsm/postprocessing/' + name)]) {
+  for (const name of ['waha.bin','venice_sunset_1k.hdr']) {
+    const asset = document.createElement('link');
+    asset.rel = 'preload';
+    asset.as = 'fetch';
+    asset.crossOrigin = 'anonymous';
+    asset.href = 'assets/' + name;
+    document.head.append(asset);
+  }
+  for (const file of ['vendor/three/examples/jsm/loaders/RGBELoader','building','vendor/three/build/three.module','tower3d','world-plus','planting','shaders','scene-pass','pbr-textures','surface-maps',
+      ...['Pass','RenderPass','EffectComposer','UnrealBloomPass','ShaderPass'].map(name => 'vendor/three/examples/jsm/postprocessing/' + name)]) {
     const link = document.createElement('link');
     link.rel = 'modulepreload';
     link.href = 'js/' + file + '.js';
@@ -96,7 +104,7 @@ if (!new URLSearchParams(location.search).has('stills')) {
       <div class="dv-tower-hero">
         <div class="dv-hero-kicker"><i></i><span>Dubai Hills &nbsp; / &nbsp; United Arab Emirates</span></div>
         <h1 class="dv-tower-title">Burj Al <em>Waha</em></h1>
-        <p class="tower-note">Forty floors above the fairways. Explore the tower, then walk through the penthouse.</p>
+        <p class="tower-note">Forty floors. Six rooms. Walk from the lounge to the sky terrace.</p>
         <div class="dv-tower-actions">
           <a class="pill light" id="walk-now" href="tour.html#/room=reception"><svg><use href="#cube"/></svg><span>Enter residence</span></a>
           <a class="still-link" href="#rooms">View interiors ↓</a>
@@ -118,6 +126,7 @@ if (!new URLSearchParams(location.search).has('stills')) {
           <div class="dv-pill-group" data-role="cam" role="group" aria-label="Camera angle">
             <button type="button" data-cam="hero" aria-pressed="true">Orbit</button>
             <button type="button" data-cam="podium" aria-pressed="false">Arrival</button>
+            <button type="button" data-cam="street" aria-pressed="false" title="Orbit at eye level · Drag vertically to look up">Street</button>
             <button type="button" data-cam="crown" aria-pressed="false">Crown</button>
             <button type="button" data-cam="cityview" aria-pressed="false">Skyline</button>
           </div>
@@ -179,6 +188,15 @@ if (!new URLSearchParams(location.search).has('stills')) {
   </section>
 
   <!-- 3. WHY DESIGN VIEW — ARCHITECTURAL IMPACT -->
+  <section class="wrap surface-study" id="materials" aria-labelledby="finish-title">
+    <p class="finish-caption">Burj Al Waha &nbsp; / &nbsp; Material studies</p>
+    <h2 id="finish-title">Travertine <i>×</i> Oak</h2>
+    <div class="finish-pair">
+      <figure><img crossorigin="anonymous" src="assets/corona-travertine.webp" alt="Close view of the pores and mineral veins in travertine" loading="lazy"><figcaption>01 &nbsp; Honed travertine</figcaption></figure>
+      <figure><img crossorigin="anonymous" src="assets/corona-oak-plank.webp" alt="Close view of oak grain" loading="lazy"><figcaption>02 &nbsp; Oak planks</figcaption></figure>
+    </div>
+  </section>
+
   <section class="dv-band" id="why">
     <div class="wrap">
       <div class="eyebrow line">Why Design View</div>
@@ -459,6 +477,7 @@ SHOT 4 (14.9–22.5s) · CONCRETE TO HOME: Expanding depth-aware finishing wave 
   <form method="dialog"><button class="close" aria-label="Close">×</button></form>
   <h3 id="brief-title">Your project request</h3>
   <p>Edit the request below. Copying adds any contact details you enter. Open our Instagram profile, tap Message and paste your request. Nothing is sent automatically.</p>
+  <label class="visit-date">Preferred consultation date (optional) <input id="visit-date" type="date"></label>
   <textarea aria-label="Project request" rows="6"></textarea>
   <div class="dv-dialog-actions">
     <button class="pill dark" id="copy" aria-live="polite">Copy request</button>

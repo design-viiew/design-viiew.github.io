@@ -80,7 +80,7 @@
     const samples = {
       full:
         'PART 0 · PROJECT BRIEF (FILLED)\n' +
-        '[PROJECT_NAME]: Burj Al Waha   [PROJECT_STATUS]: concept\n' +
+        '[PROJECT_NAME]: Central Park Tower   [PROJECT_STATUS]: concept\n' +
         '[ARCH_STYLE]: Honed travertine slabs, brushed bronze fins, planted terraces\n' +
         '[STYLE_A_MATERIALS]: Travertine, pale marble, fluted oak\n' +
         '[STYLE_B_MATERIALS]: Dark emerald marble, walnut, bronze highlights\n\n' +

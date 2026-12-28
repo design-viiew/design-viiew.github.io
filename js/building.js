@@ -36,8 +36,7 @@ let floor = 40, frame, last = 0, visible = true, engine;
 let flyDownActive = false;
 let flyDownStart = 0;
 let heroRevealed = false;
-let scrollFloorProgress = 0;
-// Cinematic 3.8s Silky Volumetric Cloud-Sea Dive straight to Burj Al Waha!
+// Cinematic 3.8s Silky Volumetric Cloud-Sea Dive straight to Central Park Tower!
 const FLY_DOWN_DURATION = 3800;
 const emitIntro = (progress, labelText) => window.dispatchEvent(new CustomEvent('dv:intro-progress', { detail: { progress, label: labelText } }));
 const label = (n) => String(n).padStart(2, '0');
@@ -54,7 +53,7 @@ function warmResidence() {
   params.set('embedded', '1');
   residence = document.createElement('iframe');
   residence.id = 'residence';
-  residence.title = 'Burj Al Waha · Walkable apartment';
+  residence.title = 'Central Park Tower · Walkable apartment';
   residence.allowFullscreen = true;
   residence.inert = true;
   prepared = new Promise((resolve, reject) => {
@@ -67,81 +66,181 @@ function warmResidence() {
   return prepared;
 }
 
-function returnOutside() {
-  if (!root.classList.contains('in-residence')) return;
+const clamp = THREE.MathUtils.clamp;
+const ease = THREE.MathUtils.smoothstep;
+const mix = THREE.MathUtils.lerp;
+const note = document.createElement('button');
+note.id = 'entry-note';
+note.onclick = () => { if (flight) flight.target = 0; };
+const inside = () => root.classList.contains('in-residence');
+
+function begin(n, restoring = false) {
+  if (flight) return flight;
+  if (flyDownActive) reset();
+  setActiveFloor(n, false);
+  const f = flight = {
+    t:0, target:0, n:floor, restoring, url:restoring ? location.pathname+location.search : location.href,
+    radius:engine.radius, az:engine.azimuth, polar:engine.polar, y:engine.lookY,
+    offset:engine.lookOffset.clone(), fov:engine.camera.fov, street:engine.streetBlend
+  };
+  engine.autoOrbit = engine.streetView = false;
+  engine.hoveredFloor = null;
+  controls.inert = true;
+  stage.classList.add('approaching');
+  note.textContent = 'Floor ' + label(f.n) + '  /  Return outside';
+  stage.append(note);
+  const fail = () => {
+    if (flight !== f) return;
+    f.failed = true;
+    if (f.target >= .6) {
+      const url = new URL(residence.src);
+      url.searchParams.delete('embedded');
+      url.searchParams.set('floor', f.n);
+      url.hash = '/fl='+f.n+'&room=reception';
+      location.assign(url);
+    }
+    else f.target = 0;
+  };
+  f.timer = setTimeout(fail, 30000);
+  warmResidence().then(() => {
+    if (flight !== f || f.failed) return;
+    clearTimeout(f.timer);
+    f.visit = residence.contentWindow.DV;
+    residence.style.transition = 'none';
+    if (!residence.dataset.bound) {
+      bindTravel(residence.contentWindow, true);
+      residence.dataset.bound = '1';
+    }
+  }, fail);
+  return f;
+}
+function enter(n, restoring = false) {
+  begin(n, restoring === true).target = 1;
+}
+function openRoom(f) {
+  const win = residence.contentWindow;
+  win.dispatchEvent(new CustomEvent('dv:quality-change', {detail:engine.qualityMode}));
+  win.dispatchEvent(new CustomEvent('dv:scope', {detail:projectParams().toString()}));
+  f.visit.setTimeOfDay(engine.timeNorm);
+  f.visit.enterWalkableInterior('reception', f.n, false);
+  f.room = f.visit.interior3D;
+  f.room.gardenIntro = null;
+  win.document.body.classList.add('garden-intro');
+  f.visit.pauseVisit(false);
+}
+function returnOutside(target = 0) {
+  if (!flight) return;
+  flight.target = target;
+  if (!inside()) return;
   root.classList.remove('in-residence');
   residence.inert = true;
   document.querySelectorAll('main,footer').forEach(el => el.inert = false);
-  residence.contentWindow.DV.pauseVisit(true);
-  stage.classList.remove('approaching');
-  flight = null;
-  reset();
-  setActiveFloor(floor);
+  residence.contentDocument.body.classList.add('garden-intro');
+  const i = flight.room;
+  flight.from = {pos:i.pos.clone(), yaw:i.yaw, pitch:i.pitch};
   resumeTower();
-  scrollTower();
-  get('visit').focus({preventScroll:true});
 }
-window.addEventListener('popstate', event => {
-  if (event.state?.residence && !flight) {
-    const level = Number(new URLSearchParams(location.hash.slice(2)).get('fl'));
-    if (level >= 1 && level <= 40) enter(level, true);
-  } else returnOutside();
-});
-window.addEventListener('dv:return-outside', () => {
-  if (history.state?.residence) history.back();
-  else returnOutside();
-});
-
-async function enter(n, restoring = false) {
-  if (flight) return;
-  flight = true;
-  controls.inert = true;
-  const params = typeof projectParams === 'function' ? projectParams() : new URLSearchParams(location.search);
-  params.set('tower', '1');
-  params.set('floor', n);
-  const url = 'tour.html?' + params + '#/fl=' + n + '&room=reception';
-  const ready = warmResidence();
-  flyDownActive = false;
-  engine.setCloudDiveProgress(1);
-  engine.autoOrbit = false;
-  engine.selectedFloor = n;
-  engine.streetView = false;
-  const rec = engine.floorRecords[n - 1];
-  if (rec) engine.targetLookY = rec.yCenter;
-  engine.targetPolar = 1.42;
-  engine.targetRadius = 16;
-  engine.setCameraFov(36);
-  stage.classList.add('approaching');
-  const note = document.createElement('span');
-  note.id = 'entry-note';
-  note.setAttribute('role','status');
-  note.textContent = 'Entering floor ' + label(n) + '…';
-  const hint = setTimeout(() => stage.append(note), 550);
-  let deadline;
-  try {
-    await Promise.all([
-      new Promise(resolve => setTimeout(resolve, reduced ? 0 : 340)),
-      Promise.race([ready, new Promise((_, reject) => { deadline = setTimeout(reject, 30000); })])
-    ]);
-    const visit = residence.contentWindow.DV;
-    residence.contentWindow.dispatchEvent(new CustomEvent('dv:quality-change', {detail:engine.qualityMode}));
-    residence.contentWindow.dispatchEvent(new CustomEvent('dv:scope', {detail:params.toString()}));
-    visit.pauseVisit(false);
-    visit.setTimeOfDay(engine.timeNorm);
-    visit.enterWalkableInterior('reception', n);
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    if (restoring !== true) history.pushState({residence:true}, '', '#/fl=' + n + '&room=reception');
+function advance(dt) {
+  const f = flight;
+  const end = Math.min(f.target, f.visit ? 1 : .55);
+  const gap = end - f.t;
+  f.t += reduced || Math.abs(gap)<.001 ? gap :
+    clamp(gap*(1-Math.exp(-12*dt)), -dt*1.05, dt*.78);
+  const t = f.t;
+  const aim = ease(t,0,.64);
+  const arc = Math.PI/2-f.az;
+  engine.azimuth = engine.targetAzimuth = f.az + Math.atan2(Math.sin(arc), Math.cos(arc))*aim;
+  engine.polar = engine.targetPolar = mix(f.polar, Math.PI/2, aim);
+  engine.lookY = engine.targetLookY = mix(f.y, engine.floorRecords[f.n-1].yCenter+.18, aim);
+  engine.lookOffset.copy(f.offset).multiplyScalar(1-aim);
+  engine.lookOffset.x += aim*4.65;
+  engine.targetLookOffset.copy(engine.lookOffset);
+  engine.streetBlend = f.street*(1-aim);
+  engine.radius = engine.targetRadius = mix(f.radius,6.55,1-Math.pow(1-ease(t,0,.92),1.8));
+  engine.setCameraFov(mix(f.fov,52,aim));
+  note.style.setProperty('--travel', t);
+  if (t >= .66 && !f.room) openRoom(f);
+  if (f.room) {
+    const e = ease(t,.70,1);
+    f.room.entryProgress = e;
+    f.room.entryFrom = f.from;
+    residence.style.opacity = ease(t,.73,.92);
+    if (t < .64) {
+      f.visit.pauseVisit(true);
+      f.room = f.from = null;
+    }
+  }
+  if (t === 1) {
+    f.room.entryProgress = f.room.entryFrom = null;
+    residence.contentDocument.body.classList.remove('garden-intro');
+    if (!f.restoring && !history.state?.residence) history.pushState({residence:true}, '', '#/fl='+f.n+'&room=reception');
+    f.restoring = false;
     document.querySelectorAll('main,footer').forEach(el => el.inert = true);
     residence.inert = false;
     root.classList.add('in-residence');
     residence.contentWindow.focus();
     resumeTower();
-  } catch {
-    location.assign(url);
-  } finally {
-    clearTimeout(hint); clearTimeout(deadline); note.remove();
+  } else if (!t && !f.target) {
+    clearTimeout(f.timer);
+    note.remove();
+    flight = null;
+    stage.classList.remove('approaching');
+    reset();
+    setActiveFloor(f.n, false);
+    if (document.activeElement === residence) get('visit').focus({preventScroll:true});
   }
 }
+function bindTravel(win, embedded) {
+  function move(ev, delta) {
+    if (!delta || ev.ctrlKey || stage.hidden || !engine || scrollY > 2 ||
+        ev.target.closest?.('dialog,input,textarea,select,[role="dialog"],[aria-modal="true"]')) return;
+    if (embedded && !flight) return;
+    if (inside()) {
+      if (delta > 0) return;
+      history.replaceState(null,'',flight.url);
+      returnOutside(1);
+    }
+    if (!flight && delta < 0) return;
+    if (ev.target.closest?.('nav') && !embedded) return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    const f = begin(floor);
+    f.target = clamp(f.target + delta/1250,0,1);
+    if (delta > 0 && f.target > .93) f.target = 1;
+    if (delta < 0 && f.target < .055) f.target = 0;
+  }
+  win.addEventListener('wheel', e => move(e,e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1)),{capture:true,passive:false});
+  let touch;
+  win.addEventListener('touchstart', e => {
+    const p = e.touches[0];
+    touch = e.touches.length===1 ? {x:p.clientX,y:p.clientY} : null;
+  },{capture:true,passive:true});
+  win.addEventListener('touchmove', e => {
+    if (!touch || e.touches.length!==1) return;
+    const p = e.touches[0], dy = touch.y-p.clientY;
+    if (!touch.vertical) {
+      if (Math.abs(dy)<5 && Math.abs(touch.x-p.clientX)<5) return;
+      if (Math.abs(touch.x-p.clientX)>Math.abs(dy)) { touch=null; return; }
+      touch.vertical = true;
+    }
+    touch.y = p.clientY;
+    move(e,dy*1250/Math.max(360,innerHeight*.72));
+  },{capture:true,passive:false});
+  win.addEventListener('keydown', e => {
+    if (flight && e.key==='Escape') {
+      if (inside()) history.replaceState(null,'',flight.url);
+      returnOutside();
+    }
+  });
+}
+window.addEventListener('popstate', e => {
+  if (e.state?.residence) enter(Number(new URLSearchParams(location.hash.slice(2)).get('fl')) || 40,true);
+  else returnOutside();
+});
+window.addEventListener('dv:return-outside', () => {
+  if (history.state?.residence) history.back();
+  else returnOutside();
+});
 
 window.addEventListener('pageshow', (e) => {
   if (!e.persisted || !flight) return;
@@ -167,15 +266,14 @@ function makeTitle() {
   surface.height = 512;
   const ctx = surface.getContext('2d');
   ctx.fillStyle = '#fff9ed';
-  ctx.font = 'bold 430px Arial';
+  ctx.font = 'bold 260px Arial';
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'right';
-  ctx.fillText('BURJ', 1210, 278, 1080);
-  ctx.font = 'bold 89px Arial';
-  ctx.fillText('AL', 1330, 170);
-  ctx.font = 'bold 430px Arial';
+  ctx.fillText('CENTRAL', 1300, 265, 1200);
   ctx.textAlign = 'left';
-  ctx.fillText('WAHA', 1732, 278, 1210);
+  ctx.fillText('PARK', 1750, 265, 1100);
+  ctx.font = 'bold 74px Arial';
+  ctx.fillText('T O W E R', 1760, 435);
   const map = new THREE.CanvasTexture(surface);
   map.colorSpace = THREE.SRGBColorSpace;
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(1,1),
@@ -194,7 +292,7 @@ function setView(name) {
 }
 function compose(dt, force = false) {
   const focused = flight || window.DV_TOWER_LOCKED;
-  const goal = focused ? 0 : Math.max(0, 1 - scrollFloorProgress * 3.5);
+  const goal = focused ? 0 : 1;
   if (!force && composition === goal) return;
   composition += (goal - composition) * (reduced ? 1 : 1 - Math.exp(-dt * 8));
   if (Math.abs(goal - composition) < .001) composition = goal;
@@ -250,7 +348,7 @@ function startCloudDive() {
   setHeroRevealed(false);
   engine.autoOrbit = false;
 
-  // Start high ABOVE the sunlit 3D volumetric cloud sea (+185m altitude) with Burj Al Waha's copper crown emerging through parting clouds!
+  // Start high ABOVE the sunlit 3D volumetric cloud sea (+185m altitude) with Central Park Tower's copper crown emerging through parting clouds!
   const crownTop = engine.podiumH + engine.totalFloors * engine.floorH;
   const startR = isPortraitMobile() ? 248 : 226;
   engine.targetRadius = startR;
@@ -289,20 +387,15 @@ function reset() {
 function setActiveFloor(n, frameCamera = true) {
   const next = Math.max(1, Math.min(40, Math.round(n)));
   floor = next;
+  get('floor-select').value = floor;
   if (engine) engine.selectedFloor = floor;
   const lvl = get('level');
   if (lvl && !engine?.hoveredFloor && lvl.textContent !== label(floor)) lvl.textContent = label(floor);
 
   if (frameCamera && engine && !window.DV_TOWER_LOCKED) {
-    const rec = engine.floorRecords[floor - 1];
-    if (rec) {
-      const heroY = getHeroLookY();
-      const targetY = 7.4 + (rec.yCenter - engine.podiumH) * 0.78;
-      const blend = Math.min(1, scrollFloorProgress * 1.15);
-      engine.targetLookY = heroY + (targetY - heroY) * blend;
-      engine.targetRadius = getHeroRadius() - blend * 36;
-      engine.targetPolar = 1.71 - blend * 0.24;
-    }
+    engine.targetLookY = getHeroLookY();
+    engine.targetRadius = getHeroRadius();
+    engine.targetPolar = 1.71;
   }
 }
 
@@ -310,25 +403,10 @@ function scrollTower() {
   if (!section || !stage || !engine) return;
   const rect = section.getBoundingClientRect();
   const stageH = Math.max(1, stage.offsetHeight);
-  const travel = Math.max(1, section.offsetHeight - stageH);
   const scrolled = Math.max(0, -rect.top);
 
-  const previousProgress = scrollFloorProgress;
-  scrollFloorProgress = Math.min(1, Math.max(0, scrolled / travel));
-  const exitProgress = Math.min(1, Math.max(0, (scrolled - travel) / stageH));
-
-  if (scrollFloorProgress > 0.03 && flyDownActive) {
-    flyDownActive = false;
-    setHeroRevealed(true);
-    engine.setCloudDiveProgress(1.0);
-    engine.setCameraFov(getHeroFov());
-  }
-
-  const nextFloor = Math.max(1, Math.min(40, Math.round(40 - scrollFloorProgress * 39)));
-  if (!flight && (nextFloor !== floor || previousProgress !== scrollFloorProgress)) {
-    setActiveFloor(nextFloor, !flyDownActive);
-  }
-
+  const exitProgress = scrolled / stageH;
+  if (scrolled > 2 && flight && !inside()) returnOutside();
   if (!reduced) {
     stage.style.setProperty('--chrome', Math.max(0, 1 - exitProgress * 1.9).toFixed(3));
   } else {
@@ -343,7 +421,7 @@ function draw(now) {
     flyFrameCount++;
     if (flyFrameCount >= 2 && flyDownStart === 0) flyDownStart = now;
     const tRaw = flyDownStart === 0 ? 0 : Math.min(1, (now - flyDownStart) / FLY_DOWN_DURATION);
-    // Continuous aerial glide from instant sky intro + velvety cubic-quintic deceleration onto Burj Al Waha!
+    // Continuous aerial glide from instant sky intro + velvety cubic-quintic deceleration onto Central Park Tower!
     const e = 1 - Math.pow(1 - tRaw, 2.75);
 
     const startR = isPortraitMobile() ? 248 : 226;
@@ -367,14 +445,15 @@ function draw(now) {
   } else if (!flight && !reduced && engine.hoveredFloor === null && !window.DV_TOWER_LOCKED) {
     smoothPtrX += (ptrX - smoothPtrX) * 0.05;
     smoothPtrY += (ptrY - smoothPtrY) * 0.05;
-    const scrollAz = scrollFloorProgress * 0.34;
-    engine.targetAzimuth = 1.15 + scrollAz + 0.26 * Math.sin(now * 0.00013) + smoothPtrX * 0.065;
-    engine.targetPolar = 1.71 - scrollFloorProgress * 0.24 + smoothPtrY * 0.025;
+    engine.targetAzimuth = 1.15 + 0.26 * Math.sin(now * 0.00013) + smoothPtrX * 0.065;
+    engine.targetPolar = 1.71 + smoothPtrY * 0.025;
   }
 
   const dt = Math.min(.05, (now - last) / 1000 || .016);
+  if (flight) advance(dt);
+  if (!visible) return;
   compose(dt);
-  engine.update(dt, now / 1000);
+  if (!flight || flight.t < .93) engine.update(dt, now / 1000);
   last = now;
   frame = requestAnimationFrame(draw);
 }
@@ -391,7 +470,7 @@ function fallback() {
 }
 
 try {
-  emitIntro(0.32, 'Burj Al Waha · Dubai Hills');
+  emitIntro(0.32, 'Central Park Tower · Manhattan');
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   title.inert = controls.inert = true;
   stage.hidden = false;
@@ -453,11 +532,10 @@ try {
   document.documentElement.classList.add('dv-ready');
   window.dispatchEvent(new CustomEvent('dv:tower-ready'));
   stage.prepend(document.querySelector('header'));
-  get('webgl').setAttribute('aria-label', 'Interactive 40-storey Burj Al Waha tower');
+  get('webgl').setAttribute('aria-label', 'Interactive 40-storey Central Park Tower');
 
   if (!location.hash && requested >= 1 && requested <= 40 && scrollY < 10) {
-    const travel = section.offsetHeight - stage.offsetHeight;
-    scrollTo({ top: travel * (40 - Math.round(requested)) / 39, behavior: 'instant' });
+    setActiveFloor(requested,false);
   } else if (anchor && (atAnchor || previousScroll < 10 || (!userScrolled && entryHash === location.hash))) {
     anchor.scrollIntoView({ behavior: 'instant' });
   } else if (previousScroll >= previousHeight - 1) {
@@ -492,10 +570,8 @@ try {
     if (!Number.isFinite(next)) return;
     event.preventDefault();
     const level = Math.max(1, Math.min(40,next));
-    const travel = section.offsetHeight - stage.offsetHeight;
     if (window.DV_TOWER_LOCKED) reset();
-    window.scrollTo({top:section.offsetTop+travel*(40-level)/39, behavior:'instant'});
-    scrollTower();
+    setActiveFloor(level,false);
   });
   get('walk-now').onclick = event => { event.preventDefault(); enter(floor); };
   if (get('resetCamera')) get('resetCamera').onclick = () => {
@@ -557,11 +633,20 @@ try {
     }
   };
   resumeTower = syncPlayback;
+  bindTravel(window,false);
+  if (!finePointer) stage.querySelector('.scroll-floor-hint').textContent = 'Swipe up';
+  get('floor-select').oninput = e => setActiveFloor(Number(e.target.value),false);
   const prefetch = () => {
     if (!visible || flyDownActive || navigator.connection?.saveData) return;
     warmResidence();
   };
-  // Build the second WebGL scene only when the visitor intends to enter it.
+  // Warm the hidden apartment after the fly-in, outside the input path.
+  if (!navigator.connection?.saveData && (navigator.deviceMemory || 8) >= 4) {
+    setTimeout(() => {
+      if (window.requestIdleCallback) requestIdleCallback(prefetch, {timeout:1800});
+      else prefetch();
+    }, FLY_DOWN_DURATION+900);
+  }
   for (const button of [get('visit'), get('walk-now')]) {
     button?.addEventListener('pointerenter', prefetch, { passive: true });
     button?.addEventListener('touchstart', prefetch, { passive: true });

@@ -3,8 +3,8 @@
    DESIGN VIEW — PRO PROPTECH & CINEMA SUITE (100% English, Zero Clutter)
    Features:
    1. 3D Dollhouse / Cutaway Mode (toggle roof + 45° isometric orbit)
-   2. True Astronomical Dubai Solar Simulator (25.2°N, Month Jan–Dec + Hour)
-   3. 3D Proximity Arcs (Downtown, Dubai Hills Mall, Palm Jumeirah, DXB)
+   2. True Astronomical New York Solar Simulator (40.77°N, Month Jan–Dec + Hour)
+   3. 3D Proximity Arcs (Downtown, Manhattan Mall, Palm Jumeirah, DXB)
    4. Live Stacking Plan + Unit Filter + Interactive Mortgage Calculator
    5. Co-Browsing Presentation Link (BroadcastChannel + Live Laser Pointer)
    6. Instant Snapshot & Printable A4 Luxury PDF Dossier
@@ -16,7 +16,7 @@
   const d = document;
   const toast = (m) => { if (window.DV && DV.showToast) DV.showToast(m); };
 
-  // Deterministic unit inventory & pricing model for Floors 1..40 (Burj Al Waha)
+  // Deterministic unit inventory & pricing model for Floors 1..40 (Central Park Tower)
   const FINISH_PACKAGES = [
     { name: 'Desert Bronze Travertine', deltaUsd: 0 },
     { name: 'Smoked Walnut Penthouse', deltaUsd: 42000 },
@@ -50,7 +50,7 @@
   };
   const btnDollhouse = mkBtn('dvp-dollhouse', 'Dollhouse', '3D Cutaway Penthouse View');
   const btnStack = mkBtn('dvp-stack', 'Units & Plan', 'Live Stacking Plan & Mortgage Calculator');
-  const btnSolar = mkBtn('dvp-solar', 'Sun Study', 'Dubai 25.2°N Astronomical Solar Simulator');
+  const btnSolar = mkBtn('dvp-solar', 'Sun Study', 'New York 40.77°N Astronomical Solar Simulator');
   const btnArcs = mkBtn('dvp-arcs', 'Distance Arcs', '3D Landmarks Proximity Arcs');
   const btnAmbient = mkBtn('dvp-ambient', 'Audio FX', 'Spatial Fountain, Wind, Rain & Thunder');
   const btnCobrowse = mkBtn('dvp-cobrowse', 'Co-Browse', 'Live Presenter Sync Link');
@@ -149,7 +149,7 @@
     btnArcs.classList.toggle('active', arcsOn);
     if (arcsOn) {
       tEng.focusWaypoint('cityview');
-      toast('3D Proximity Arcs active — landmarks around Dubai Hills');
+      toast('3D Proximity Arcs active — landmarks around Manhattan');
     } else {
       arcLayer.innerHTML = '';
     }
@@ -168,12 +168,12 @@
   }
   setInterval(updateArcLabels, 90);
 
-  // ---- 3. Astronomical Dubai Solar Simulator Panel
+  // ---- 3. Astronomical New York Solar Simulator Panel
   const solarPop = d.createElement('div');
   solarPop.id = 'dvp-solar-pop';
   solarPop.className = 'dvp-pop';
   solarPop.innerHTML =
-    '<div class="dvp-pop-head"><span>Dubai Solar Study · 25.2°N</span><button type="button" class="x" aria-label="Close">×</button></div>' +
+    '<div class="dvp-pop-head"><span>New York Solar Study · 40.77°N</span><button type="button" class="x" aria-label="Close">×</button></div>' +
     '<label class="dvp-lbl dvp-lbl-row"><span>Month</span><b id="dvp-sol-m-val">Jun</b></label>' +
     '<input id="dvp-sol-m" class="dvp-range" type="range" min="1" max="12" step="1" value="6">' +
     '<label class="dvp-lbl dvp-lbl-row" style="margin-top:10px"><span>Local Hour</span><b id="dvp-sol-h-val">17:25</b></label>' +
@@ -473,7 +473,7 @@
   dossierModal.id = 'dvp-dossier-sheet';
   dossierModal.innerHTML =
     '<div class="dos-card">' +
-      '<div class="dos-top"><div><small>DESIGN VIEW · BURJ AL WAHA · DUBAI HILLS</small><h2 id="dos-title">Floor 40 Residence</h2></div><button type="button" class="x" id="dos-close">×</button></div>' +
+      '<div class="dos-top"><div><small>DESIGN VIEW · CENTRAL PARK TOWER · MANHATTAN</small><h2 id="dos-title">Floor 40 Residence</h2></div><button type="button" class="x" id="dos-close">×</button></div>' +
       '<img id="dos-img" alt="Live 3D snapshot">' +
       '<div class="dos-grid" id="dos-grid"></div>' +
       '<div class="dos-actions no-print"><button type="button" id="dos-print" class="dvp-cta">Print / Save PDF Dossier</button></div>' +
@@ -536,7 +536,7 @@
       const blob = new Blob(chunks, { type: mime });
       const a = d.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `design-view-burj-al-waha-fl${DV.state.activeFloor || 40}.webm`;
+      a.download = `design-view-central-park-fl${DV.state.activeFloor || 40}.webm`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       recording = false;
@@ -564,7 +564,7 @@
       g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(8,6,4,0.72)');
       ctx.fillStyle = g; ctx.fillRect(0, 1020, 720, 260);
       ctx.fillStyle = '#efc89e'; ctx.font = '600 18px "JetBrains Mono", monospace';
-      ctx.fillText(`BURJ AL WAHA · DUBAI HILLS · FL ${String(DV.state.activeFloor || 40).padStart(2,'0')}`, 42, 1185);
+      ctx.fillText(`CENTRAL PARK TOWER · MANHATTAN · FL ${String(DV.state.activeFloor || 40).padStart(2,'0')}`, 42, 1185);
       ctx.fillStyle = '#f5f1ea'; ctx.font = '500 42px Georgia, serif';
       ctx.fillText('Design View', 42, 1236);
       if (t < 6.0) requestAnimationFrame(drawFrame);

@@ -1,5 +1,5 @@
 // ============================================================================
-// DESIGN VIEW — LIVING DUBAI HILLS ENVIRONMENT (WORLD-PLUS v2 CORONA EDITION)
+// DESIGN VIEW — LIVING MANHATTAN ENVIRONMENT (WORLD-PLUS v2 CORONA EDITION)
 // • Progressive chunked initialization (ZERO Frame-0 startup freeze!)
 // • Wet-satin dusk-reflective asphalt boulevards + architectural streetlamps
 // • Upgraded multi-part sculpted luxury vehicles (Executive Sedan, SUV, Coupé)
@@ -7,12 +7,12 @@
 //   rotors, LED DRL blades, OLED lightbars & showroom clearcoat sun reflections
 // • Upgraded anatomical architectural scale figures (tailored blazer/coat
 //   silhouettes, sculpted heads with styled hair, natural shoes & smooth stride)
-// • Feathered pinnate Date Palms, lush botanical Olive/Cypress groves, Dubai
-//   Hills luxury villas with glowing pools, Burj Khalifa & 115 skyline towers
+// • Feathered pinnate Date Palms, lush botanical Olive/Cypress groves, New York
+//   Hills luxury villas with glowing pools, Empire State Building & 115 skyline towers
 // ============================================================================
 
 import * as THREE from 'three';
-import { datePalm } from './planting.js';
+
 import {
 
   createOliveFoliageClusterTexture,
@@ -718,7 +718,7 @@ export function buildWorldPlus(engine, options = {}) {
         c.pitchVel += ((targetPitch - c.pitch) * 44.0 - c.pitchVel * 8.5) * dt;
         c.pitch += c.pitchVel * dt;
 
-        // Centripetal lateral body roll on curved Dubai Hills boulevards + road camber
+        // Centripetal lateral body roll on curved Manhattan boulevards + road camber
         let dYaw = ry - c.prevYaw;
         while (dYaw > Math.PI) dYaw -= Math.PI * 2;
         while (dYaw < -Math.PI) dYaw += Math.PI * 2;
@@ -731,7 +731,7 @@ export function buildWorldPlus(engine, options = {}) {
         c.wheelSpin = (c.wheelSpin - (c.route.speed * dt) / (wr * cScale)) % (Math.PI * 2);
       }
 
-      // Scale moving traffic 0.72x to match the monumental 1:1 Burj Al Waha architectural scale — ZERO per-frame Matrix4.clone() GC allocations!
+      // Scale moving traffic 0.72x to match the monumental 1:1 Central Park Tower architectural scale — ZERO per-frame Matrix4.clone() GC allocations!
       _euler.set(c.roll, ry, c.pitch, 'YXZ');
       _q.setFromEuler(_euler);
       _m.compose(_p.set(x, 0.08 + c.suspY, z), _q, _s.set(cScale, cScale, cScale));
@@ -982,37 +982,10 @@ export function buildWorldPlus(engine, options = {}) {
   };
 
   // =========================================================================
-  // STAGE 3: FEATHERED DATE PALMS & BOTANICAL OLIVE/CYPRESS GROVES
+  // STAGE 3: PARK EDGE AND GROVES
   // =========================================================================
-  const buildStage3PalmsAndVillas = () => {
-    const { crown:frondsGeo, bark:trunkNon, arch, stem } = datePalm(rng(413));
-    const leafMap=canvasTex(256,768,(ctx,w,h)=>{
-      const rand=rng(392);
-      ctx.fillStyle='#796435';
-      ctx.fillRect(124,0,8,h);
-      for(let i=0;i<46;i++) for(const side of [-1,1]){
-        const t=.08+.85*(i+rand()*.45)/46;
-        const x=w/2+side*(26+91*Math.sin(t*Math.PI)**.69)*(.87+.13*rand());
-        const y=h*(1-t);
-        const end=y-(.04+.095*t)*h;
-        ctx.fillStyle='hsl('+(68+rand()*26)+',32%,'+(26+rand()*19)+'%)';
-        ctx.beginPath();ctx.moveTo(128,y+7);
-        ctx.quadraticCurveTo((128+x)/2,y-6,x,end);
-        ctx.quadraticCurveTo((128+x)/2,y-24,128,y-7);
-        ctx.fill();
-      }
-    });
-    const foliage=windMat(new THREE.MeshStandardMaterial({
-      map:leafMap,color:0x91ab80,side:THREE.DoubleSide,alphaTest:.34,roughness:.89,envMapIntensity:.35
-    }),shared,.085,1.28,8.5);
-    const stemMat=new THREE.MeshStandardMaterial({color:0x806348,roughness:.98});
-    const palmFrondMat = windMat(new THREE.MeshStandardMaterial({
-      color:0x91ab80,vertexColors:true, side:THREE.DoubleSide, roughness:.89,
-      emissive:0x111706,emissiveIntensity:.16,envMapIntensity:.35
-    }), shared, .085, 1.28, 8.5);
-    const trunkMat = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.98});
-    // Keep all shoreline palms planted firmly on dry golf banks (zero palms wading inside the lake!)
-    const palmSpots = [
+  const buildParkEdge = () => {
+    const parkSpots = [
       [-15.8, 29.0, 0.82], [-19.8, 21.5, 0.90], [-16.2, 12.6, 0.78], [-23.5, 31.5, 0.86],
       [15.8, 29.0, 0.84], [19.8, 21.5, 0.90], [16.2, 12.6, 0.78], [23.8, 30.8, 0.86],
       [14.5, -12.5, 0.84], [11.5, -24.0, 0.90], [28.0, -61.0, 0.86], [72.0, -6.0, 0.82],
@@ -1029,74 +1002,16 @@ export function buildWorldPlus(engine, options = {}) {
           const px = p.x + nx * 7.6 * side;
           const pz = p.z + nz * 7.6 * side;
           if (Math.hypot(px - CX, pz - CZ) < RING_OUT + 4.5 || isInLake(px, pz, 3)) continue;
-          if (R() < 0.72) palmSpots.push([px, pz, 0.78 + R() * 0.42]);
+          if (R() < 0.72) parkSpots.push([px, pz, 0.78 + R() * 0.42]);
         }
       }
     });
 
-    const palmRandom = rng(219);
-    const plantRow = spots => {
-      if (!spots.length) return;
-      const trunks = inst(trunkNon,trunkMat,spots.length,{shadow:true,receive:true});
-      const leaves = inst(frondsGeo,palmFrondMat,spots.length,{shadow:true});
-      const shadows = makeBlobs(spots.length);
-      spots.forEach(([x,z,s],i) => {
-        const y = Math.max(.04,terrainY(x,z));
-        const scale = s*(.99+palmRandom()*.14);
-        const m=TRS(x,y,z,palmRandom()*Math.PI*2,scale,scale*(.91+palmRandom()*.23),scale);
-        trunks.setMatrixAt(i,m);
-        leaves.setMatrixAt(i,m);
-        tint(leaves,i,new THREE.Color().setHSL(.19+palmRandom()*.1,.29,.74+palmRandom()*.23));
-        shadows.setMatrixAt(i,TRS(x,y+.015,z,0,3.9*s,1,3.9*s));
-      });
-      const distant=inst(arch,foliage,spots.length,{shadow:true});
-      const stems=inst(stem,stemMat,spots.length,{shadow:true,receive:true});
-      const placements=spots.map(([x,z,s],i)=>{
-        const matrix=new THREE.Matrix4(), tint=new THREE.Color();
-        leaves.getMatrixAt(i,matrix);
-        leaves.getColorAt(i,tint);
-        return {x,z,s,matrix,tint,near:null};
-      });
-      function selectDetail(){
-        const eye=engine.camera.position;
-        let changed=false;
-        for(const tree of placements){
-          const limit=tree.s*(tree.near?55:48);
-          const near=(eye.x-tree.x)**2+(eye.y-6)**2+(eye.z-tree.z)**2 < limit*limit;
-          if(tree.near!==near){ tree.near=near;changed=true; }
-        }
-        if(!changed)return;
-        leaves.count=distant.count=0;
-        for(const {matrix,tint,near} of placements){
-          const fronds=near?leaves:distant, wood=near?trunks:stems;
-          const i=fronds.count++;
-          fronds.setMatrixAt(i,matrix);fronds.setColorAt(i,tint);
-          wood.setMatrixAt(i,matrix);wood.count=fronds.count;
-        }
-        stems.count=distant.count;
-        trunks.count=leaves.count;
-        for(const m of [trunks,leaves,stems,distant]){
-          m.visible=m.count>0;
-          m.instanceMatrix.needsUpdate=true;
-          if(m.instanceColor)m.instanceColor.needsUpdate=true;
-          m.boundingSphere=null;
-        }
-      }
-      distant.setColorAt(0,new THREE.Color());
-      selectDetail();
-      updaters.push(selectDetail);
-      world.add(trunks,leaves,shadows,stems,distant);
-    };
-    const rows = Array.from({length:8},()=>[]);
-    for (const spot of palmSpots) {
-      const [x,z] = spot;
-      if (isInLake(x,z,1.3)) continue;
-      const band = Math.abs(x)>42 || Math.abs(z)>52 ? 4 : 0;
-      rows[band+(x>0?1:0)+(z>20?2:0)].push(spot);
+    for (const [x,z,s] of parkSpots) {
+      if (!isInLake(x,z,1.3)) treeSpots.push({x,z,s:s*1.12,k:0});
     }
-    rows.forEach(plantRow);
 
-    // 3 Bespoke Architectural Dubai Hills Villas + Illuminated Pools (warm desert sandstone tones, dark parapet reveals)
+    // 3 Bespoke Architectural Manhattan Villas + Illuminated Pools (warm desert sandstone tones, dark parapet reveals)
     const STUCCO = 0xD0C1AA, TRAV = 0xBCAD97, WOOD = 0x6E4E33, BRONZE = 0x352D27, ROOF = 0x3A3530;
     const v1 = { w: [], r: [], g: [] };
     v1.w.push(
@@ -1453,7 +1368,7 @@ export function buildWorldPlus(engine, options = {}) {
   };
 
   // =========================================================================
-  // STAGE 5: DOWNTOWN DUBAI SKYLINE, BURJ KHALIFA, MOTES & SOARING BIRDS
+  // STAGE 5: DOWNTOWN NEW YORK SKYLINE, EMPIRE STATE BUILDING, MOTES & SOARING BIRDS
   // =========================================================================
   const buildStage5SkylineAndAtmosphere = () => {
     const skyGroup = new THREE.Group();
@@ -1464,7 +1379,7 @@ export function buildWorldPlus(engine, options = {}) {
     const facadeTex = engine.cityFacadeTex || createMetropolisFacadeTexture();
     const emiTex = createSleekSkylineEmissiveTexture();
 
-    // Soft atmospheric base-haze & aerial perspective integration so distant Downtown Dubai towers NEVER look like floating cardboard boxes!
+    // Soft atmospheric base-haze & aerial perspective integration so distant Downtown New York towers NEVER look like floating cardboard boxes!
     const injectSkylineAtmosphere = (mat) => {
       mat.onBeforeCompile = (shader) => {
         shader.vertexShader = shader.vertexShader
@@ -1543,22 +1458,13 @@ export function buildWorldPlus(engine, options = {}) {
       world.add(new THREE.Mesh(mergeTextured(neighbourhood),skylineMat));
     }
 
-    // Stepped spire and three radial wings.
+    // Manhattan skyline study with rectilinear setbacks and a steel mast.
     const bkGeos = [];
-    const tiers = [
-      { r: 5.0, h: 16, y: 8 }, { r: 4.1, h: 16, y: 24 }, { r: 3.3, h: 16, y: 40 },
-      { r: 2.5, h: 16, y: 56 }, { r: 1.8, h: 16, y: 72 }, { r: 1.15, h: 15, y: 87.5 },
-      { r: 0.60, h: 14, y: 102 }, { r: 0.14, h: 22, y: 120 }
-    ];
-    tiers.forEach((t, ti) => {
-      bkGeos.push(new THREE.CylinderGeometry(t.r * 0.85, t.r, t.h, 6).translate(0, t.y, 0));
-      if (ti < 5) {
-        for (let w = 0; w < 3; w++) {
-          const ang = (w * 2 * Math.PI) / 3 + ti * 0.18;
-          bkGeos.push(new THREE.CylinderGeometry(t.r * 0.50, t.r * 0.60, t.h * 0.94, 6).translate(Math.cos(ang) * t.r * 0.72, t.y - 0.5, Math.sin(ang) * t.r * 0.72));
-        }
-      }
-    });
+    let base = 0;
+    for (const [w,h] of [[26,16],[20,12],[15,52],[13,7],[10,5],[7,5],[4,8],[2,10],[.65,16]]) {
+      bkGeos.push(new THREE.BoxGeometry(w,h,w*.86).translate(0,base+h/2,0));
+      base += h;
+    }
     const bkGroup = new THREE.Group();
     bkGroup.add(new THREE.Mesh(mergeTextured(bkGeos), bkMat));
     const beaconMat = new THREE.MeshBasicMaterial({ color: 0xFF3322 });
@@ -1580,7 +1486,7 @@ export function buildWorldPlus(engine, options = {}) {
       parts.push(new THREE.BoxGeometry(3.1,1.9,2.7).translate(-.74,h+.95,.7));
       if(ci%2)parts.push(new THREE.BoxGeometry(2.8,h*.71,5.5).translate(3.1,h*.355,.1));
       if(ci>=2)parts.push(new THREE.CylinderGeometry(.055,.085,5,6).translate(1.4,h*(ci>=3?1.22:1)+2.35,.1));
-      // Add architectural stepped crowns on taller Downtown Dubai skyline silhouettes (eliminates flat cardboard boxes!)
+      // Add architectural stepped crowns on taller Downtown New York skyline silhouettes (eliminates flat cardboard boxes!)
       if (ci >= 3) {
         const crownH = h * 0.22;
         const crown = new THREE.BoxGeometry(4.4, crownH, 4.4);
@@ -1735,7 +1641,7 @@ export function buildWorldPlus(engine, options = {}) {
   const stages = [
     buildStage1RoadsAndLamps,
     buildStage2CarsAndPeople,
-    buildStage3PalmsAndVillas,
+    buildParkEdge,
     buildStage4TreesAndGrass,
     buildStage5SkylineAndAtmosphere
   ];

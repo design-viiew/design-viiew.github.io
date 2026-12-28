@@ -243,3 +243,19 @@ body.garden-intro #walk-readout,body.clean-hud #walk-readout {display:flex;gap:1
 #retrace {display:block;background:none;border:none;color:#ffe3c1;font-size:12px;padding:7px 0 0;cursor:pointer}
 #retrace:disabled {opacity:.65;cursor:default}
 @media(max-width:600px){#walk-readout {left:12px;bottom:26px;flex-direction:column;gap:3px!important}}
+
+html.dv-ready #home.live {height:100dvh;min-height:0}
+#building.approaching #webgl {pointer-events:none}
+#building #webgl, #building #webgl canvas, #building.approaching {touch-action:none}
+#floor-select {width:clamp(60px,7vw,115px);accent-color:#cb7855;cursor:pointer;margin:0 6px}
+#building #entry-note {overflow:hidden;border:1px solid #ffffff42;cursor:pointer;bottom:7%;font:500 13px Arial,sans-serif}
+#entry-note::before {content:'';position:absolute;inset:auto 0 0;height:3px;background:#edaa83;transform:scaleX(var(--travel,0));transform-origin:left}
+@media(max-width:899px){
+ #building .dv-tower-title {font-size:clamp(25px,8.4vw,37px);white-space:nowrap}
+ #floor-select {width:70px}
+}
+
+#building.approaching header {opacity:0;pointer-events:none}
+@media (min-width:360px) and (max-width:600px) and (orientation:portrait) {
+  #building .scroll-floor-hint {display:inline;font-size:11px;padding:0 5px}
+}

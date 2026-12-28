@@ -12,8 +12,9 @@
     }
   },
   "flagshipProject": {
-    "name": "Burj Al Waha",
-    "location": "Dubai Hills",
+    "name": "Central Park Tower",
+    "status": "Independent 40-floor concept",
+    "location": "Manhattan",
     "floors": 40,
     "atmospheres": ["day", "dusk", "night", "storm"],
     "cameraPresets": ["hero", "podium", "crown", "cityview"],
@@ -31,7 +32,7 @@
         "id": "terrace",
         "name": "Sky Terrace",
         "category": "exterior",
-        "description": "Outdoor loggia with sliding glass doors, fire bowl and panoramic twilight views over Dubai Hills.",
+        "description": "Outdoor loggia with sliding glass doors, fire bowl and panoramic twilight views over Manhattan.",
         "url": "https://design-viiew.github.io/tour.html#/room=terrace"
       },
       {
@@ -52,7 +53,7 @@
         "id": "bedroom",
         "name": "Master Suite",
         "category": "interior",
-        "description": "Corner master bedroom with panoramic Dubai Hills skyline glass, sculpted king bed, nightstands and interactive Lie / Sleep mode.",
+        "description": "Corner master bedroom with panoramic Manhattan skyline glass, sculpted king bed, nightstands and interactive Lie / Sleep mode.",
         "url": "https://design-viiew.github.io/tour.html#/room=bedroom"
       },
       {

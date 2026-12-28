@@ -63,7 +63,7 @@ export function createCoronaHDRIEnvironment(renderer, timeNorm = 0.72, opts = {}
     uArr[x] = u;
     cosPhi[x] = Math.cos(phi);
     sinPhi[x] = Math.sin(phi);
-    // Multi-frequency architectural Dubai skyline silhouette for authentic window reflections
+    // Multi-frequency architectural New York skyline silhouette for authentic window reflections
     const h1 = Math.max(0, Math.sin(u * 47.0 + 0.4) * Math.cos(u * 19.0));
     const h2 = Math.pow(Math.max(0, Math.sin(u * 113.0)), 4.0) * 0.65;
     const spire = Math.exp(-Math.pow((u - 0.34) * 55.0, 2.0)) * 1.4;

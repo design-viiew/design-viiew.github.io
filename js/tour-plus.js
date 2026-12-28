@@ -284,12 +284,12 @@
 
   // ---- 4. Guided Architectural Voice Narration (EN Web Speech API)
   const scripts = {
-    exterior: 'Welcome to Burj Al Waha in Dubai Hills. Notice the folded copper crown, bronze fins, travertine arrival podium, dancing fountain, and surrounding championship golf course.',
+    exterior: 'Welcome to Central Park Tower in Manhattan. Notice the folded copper crown, bronze fins, travertine arrival podium, dancing fountain, and surrounding championship park.',
     reception: 'You are now in the main reception suite. Switch between Roman travertine, smoked walnut, or Calacatta marble live using the configurator.',
     kitchen: 'Welcome to the bespoke oak chef kitchen. Click the Sub-Zero fridge, ovens, fluted cabinets, or brass faucet to experience live interaction.',
-    terrace: 'Step onto the cantilevered sky terrace. Drag the time-of-day dial to watch Dubai golden hour transform into twilight.',
+    terrace: 'Step onto the cantilevered sky terrace. Drag the time-of-day dial to watch New York golden hour transform into twilight.',
     spa: 'Inside the monolithic travertine spa suite. Tap the brass faucets or rain shower to hear spatial water acoustics.',
-    bedroom: 'Welcome to the corner master bedroom suite. Click the king bed to lie down facing the Dubai Hills skyline, or toggle Sleep mode.',
+    bedroom: 'Welcome to the corner master bedroom suite. Click the king bed to lie down facing the Manhattan skyline, or toggle Sleep mode.',
     cinema: 'Welcome to the private 4K home cinema with automated evening dimming and panoramic skyline views.'
   };
   const voiceBtn = d.getElementById('dvp-voice');
@@ -327,7 +327,7 @@
       link.hash = '/' + p.toString();
     }
     try {
-      if (navigator.share) { await navigator.share({ title: 'Design View · Burj Al Waha', url: link.href }); return; }
+      if (navigator.share) { await navigator.share({ title: 'Design View · Central Park Tower', url: link.href }); return; }
       await navigator.clipboard.writeText(link.href);
       toast('View link copied');
     } catch (e) {

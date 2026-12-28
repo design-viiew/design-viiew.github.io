@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>DESIGN VIEW — Burj Al Waha · 360° Dubai Hills 3D &amp; Walkable Tour</title>
+  <title>DESIGN VIEW — Central Park Tower · 360° Manhattan 3D &amp; Walkable Tour</title>
   <link rel="icon" href="assets/icon-192.png" />
-  <meta name="description" content="Walk freely through photoreal 3D architecture before it is built. Full Burj Al Waha Dubai Hills WebGL orbit, plus walkable interior tour with interactive faucets, fridge, double ovens, cabinets, and live material configurator." />
+  <meta name="description" content="Walk freely through photoreal 3D architecture before it is built. Full Central Park Tower Manhattan WebGL orbit, plus walkable interior tour with interactive faucets, fridge, double ovens, cabinets, and live material configurator." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" />
@@ -13,8 +13,8 @@
   <link rel="canonical" href="https://design-viiew.github.io/tour.html" />
   <link rel="ai-catalog" href="/.well-known/ai-catalog.json" type="application/ai-catalog+json" />
   <link rel="api-catalog" href="/.well-known/api-catalog" type="application/linkset+json" />
-  <meta property="og:title" content="Burj Al Waha · Live 360° 3D Architectural Tour — Design View" />
-  <meta property="og:description" content="Orbit Burj Al Waha in Dubai Hills through volumetric clouds and walk freely inside six interactive Corona-PBR spaces." />
+  <meta property="og:title" content="Central Park Tower · Live 360° 3D Architectural Tour — Design View" />
+  <meta property="og:description" content="Orbit Central Park Tower in Manhattan through volumetric clouds and walk freely inside six interactive Corona-PBR spaces." />
   <meta property="og:image" content="https://design-viiew.github.io/assets/burj-al-waha-720x960.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
   <script type="importmap">
@@ -31,7 +31,7 @@
   <link rel="modulepreload" href="js/interior3d.js" />
   <link rel="preload" as="image" crossorigin="anonymous" href="assets/corona-travertine.webp" />
   <link rel="preload" as="image" crossorigin="anonymous" href="assets/corona-oak-plank.webp" />
-  <link rel="preload" as="image" crossorigin="anonymous" href="assets/dubai-hills-dusk-pano.webp" />
+  <link rel="preload" as="image" crossorigin="anonymous" href="assets/park-horizon.jpg" />
   <link rel="stylesheet" href="css/styles.css" />
   <link rel="stylesheet" href="css/tour-plus.css" />
   <link rel="stylesheet" href="css/atelier.css" />
@@ -72,7 +72,7 @@
   <a href="index.html" id="loading-back">← Exit tour</a>
   <div id="preloader" aria-hidden="true">
     <div class="mono preloader-kicker">DESIGN VIEW · INTERACTIVE 3D TOUR</div>
-    <div class="serif preloader-title">Entering Burj Al Waha</div>
+    <div class="serif preloader-title">Entering Central Park Tower</div>
     <div class="preloader-line-track">
       <div id="preloader-fill" class="preloader-line-fill"></div>
     </div>
@@ -93,7 +93,7 @@
 
   <!-- 100VH TRI-ENGINE SPATIAL VIEWPORT -->
   <main id="viewport-shell">
-    <!-- Engine 1: True 360° Three.js Parametric Tower & Living Dubai Hills -->
+    <!-- Engine 1: True 360° Three.js Parametric Tower & Living Manhattan -->
     <div id="webgl-tower-container"></div>
 
     <!-- Engine 2: Full First-Person 3D Walkable Multi-Room Corona-PBR Interior -->
@@ -123,7 +123,7 @@
 
       <!-- Center Telemetry -->
       <div class="desktop-only mono studio-glass telemetry-pill">
-        <span id="telemetry-location">BURJ AL WAHA · DUBAI HILLS · 40 FLOORS</span>
+        <span id="telemetry-location">CENTRAL PARK TOWER · MANHATTAN · 40 FLOORS</span>
         <span class="sep">|</span>
         <span id="telemetry-room" class="accent">3D CITY &amp; TOWER ORBIT • 031°</span>
         <span class="sep">|</span>
@@ -146,7 +146,7 @@
 
     <!-- 3D ARCHITECTURE MASSING & CAMERA WAYPOINT BAR (EXTERIOR MODE) -->
     <div id="arch-mode-bar" class="hud-chrome">
-      <button type="button" class="arch-mode-btn hud-btn active" data-archmode="redesigned" title="Burj Al Waha PBR Tower + Living Dubai Hills Estate">
+      <button type="button" class="arch-mode-btn hud-btn active" data-archmode="redesigned" title="Central Park Tower PBR Tower + Living Manhattan Estate">
         <svg class="ic"><use href="#ic-sparkles"/></svg>
         <span>3D City &amp; Tower</span>
       </button>
@@ -161,7 +161,7 @@
 
       <span class="desktop-only bar-divider"></span>
 
-      <button type="button" class="waypoint-btn hud-btn cyan-active" data-wp="cityview" title="Sweeping Dubai Hills Estate, Golf Lake & Burj Khalifa Skyline View">
+      <button type="button" class="waypoint-btn hud-btn cyan-active" data-wp="cityview" title="Sweeping Manhattan, Central Park & Empire State Building Skyline View">
         <svg class="ic"><use href="#ic-building"/></svg>
         <span>Estate &amp; Skyline</span>
       </button>

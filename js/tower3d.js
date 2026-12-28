@@ -1,6 +1,6 @@
 import { crescentGarden } from './planting.js';
 // ============================================================================
-// DESIGN VIEW — BURJ AL WAHA IN DUBAI HILLS (CORONA VFB v4 + VOLUMETRIC CLOUDS)
+// DESIGN VIEW — CENTRAL PARK TOWER IN MANHATTAN (CORONA VFB v4 + VOLUMETRIC CLOUDS)
 // • Monumental 1:1 Architectural Scale Parity with Corona Master Reference
 // • Hardware 4x WebGL2 MSAA + Corona Highlight Compress + AgX + Post-Tonemap
 //   Corona VFB + Subpixel FXAA + Analytical Architectural GI/Cavity AO
@@ -215,7 +215,7 @@ export class ParametricTowerEngine {
   constructor(container, callbacks = {}) {
     this.container = container;
     this.callbacks = callbacks;
-    // Monumental architectural proportions calibrated 1:1 to Burj Al Waha Corona Master Render!
+    // Monumental architectural proportions calibrated 1:1 to Central Park Tower Corona Master Render!
     this.totalFloors = 40;
     this.floorH = 1.36;
     this.podiumH = 5.6;
@@ -268,7 +268,7 @@ export class ParametricTowerEngine {
     this._initPlanarReflector();
     this._buildSkyAndLandscape();
     this._buildIntroClouds();
-    this._buildDubaiHillsSetting();
+    this._buildParkSetting();
     this._buildGpuParticles();
     this._buildFractalLightning();
     this._buildTowerMassing();
@@ -445,7 +445,7 @@ export class ParametricTowerEngine {
     // Keep the same shader variant before and after worker-generated maps arrive.
     this.neutralRoughness = makeNeutralTex(255,255,255);
     this.neutralRoughness.colorSpace = THREE.NoColorSpace;
-    this._sharedRoomUniforms.uDistrict = { value: loader.load('assets/dubai-hills-dusk-pano.webp') };
+    this._sharedRoomUniforms.uDistrict = { value: loader.load('assets/park-horizon.jpg') };
     const district = this._sharedRoomUniforms.uDistrict.value;
     district.colorSpace = THREE.SRGBColorSpace;
     district.wrapS = THREE.MirroredRepeatWrapping;
@@ -729,7 +729,7 @@ export class ParametricTowerEngine {
     this.skyMesh.renderOrder = 1000;
     this.scene.add(this.skyMesh);
 
-    // Subtle Atmospheric Aerial Horizon Mist Band (eliminates hard ground-to-sky seam & removes duplicate 2D Burj Khalifa!)
+    // Subtle Atmospheric Aerial Horizon Mist Band (eliminates hard ground-to-sky seam & removes duplicate 2D Empire State Building!)
     const mistCanvas = document.createElement('canvas');
     mistCanvas.width = 64;
     mistCanvas.height = 128;
@@ -808,7 +808,7 @@ export class ParametricTowerEngine {
   // =========================================================================
   // TRUE 3D VOLUMETRIC CLOUD-SEA & CUMULUS DIVE ARCHITECTURE
   // 1) 6 World-Space Horizontal Volumetric Raymarched Cloud Sea Strata (y=68..134)
-  //    with a natural noisy vortex clearing right around Burj Al Waha's copper crown!
+  //    with a natural noisy vortex clearing right around Central Park Tower's copper crown!
   // 2) 18 3D-World-Noise Volumetric Cumulus Cloud Volumes framing the descent!
   // 3) Synchronized uCloudImmersion lens vapor veil in Corona VFB as camera dives!
   // =========================================================================
@@ -915,7 +915,7 @@ export class ParametricTowerEngine {
       });
     }
 
-    // Subtle Volumetric Golden Crepuscular Sunbeams angling down from sky across Burj Al Waha's crown
+    // Subtle Volumetric Golden Crepuscular Sunbeams angling down from sky across Central Park Tower's crown
     this.sunShaftMat = new THREE.ShaderMaterial({
       vertexShader: SUN_SHAFT_VERTEX_SHADER,
       fragmentShader: SUN_SHAFT_FRAGMENT_SHADER,
@@ -994,7 +994,7 @@ export class ParametricTowerEngine {
     this.targetFov = THREE.MathUtils.clamp(fov, 30, 64);
   }
 
-  _buildDubaiHillsSetting() {
+  _buildParkSetting() {
     this.siteGroup = new THREE.Group();
     this.scene.add(this.siteGroup);
 
@@ -2153,11 +2153,11 @@ export class ParametricTowerEngine {
     const plaque=document.createElement('canvas');
     plaque.width=1536; plaque.height=192;
     const context=plaque.getContext('2d');
-    context.font='500 106px Georgia,serif';
+    context.font='500 82px Georgia,serif';
     context.textAlign='center'; context.textBaseline='middle';
-    const letters='BURJ AL WAHA';
+    const letters='CENTRAL PARK TOWER';
     for (let i=0;i<letters.length;i++) {
-      const x=768+(i-(letters.length-1)/2)*113;
+      const x=768+(i-(letters.length-1)/2)*77;
       context.fillStyle='#f5dbb3';context.fillText(letters[i],x,102);
       context.fillStyle='#2a2119';context.fillText(letters[i],x,97);
     }
@@ -2274,7 +2274,7 @@ export class ParametricTowerEngine {
 
     for (let fl = 1; fl <= this.totalFloors; fl++) {
       const yBase = this.podiumH + (fl - 1) * this.floorH;
-      // Double-height sculptural planted sky-loggia breaks matching Burj Al Waha Corona elevation!
+      // Double-height sculptural planted sky-loggia breaks matching Central Park Tower Corona elevation!
       const isPocketTerrace = !isOriginal && (fl === 14 || fl === 15 || fl === 27 || fl === 28);
       const isLowerLoggiaFloor = !isOriginal && (fl === 14 || fl === 27);
       const isBeltFloor = fl % 2 === 0;
@@ -2804,10 +2804,10 @@ export class ParametricTowerEngine {
     this.arcsGroup.visible = false;
     this.scene.add(this.arcsGroup);
     this.arcSpecs = [
-      { id: 'downtown', label: 'Burj Khalifa · 12 min', end: new THREE.Vector3(58, 12, -165), peak: 78, color: 0x68A0FF },
-      { id: 'mall',     label: 'Dubai Hills Mall · 4 min', end: new THREE.Vector3(-92, 6, -42), peak: 46, color: 0xEFC89E },
-      { id: 'palm',     label: 'Palm Jumeirah · 18 min', end: new THREE.Vector3(-148, 8, 56), peak: 62, color: 0x38BDF8 },
-      { id: 'airport',  label: 'DXB Airport · 22 min', end: new THREE.Vector3(145, 10, -78), peak: 68, color: 0xF5B562 }
+      { id: 'downtown', label: 'Empire State Building', end: new THREE.Vector3(58, 12, -165), peak: 78, color: 0x68A0FF },
+      { id: 'mall',     label: 'Columbus Circle', end: new THREE.Vector3(-92, 6, -42), peak: 46, color: 0xEFC89E },
+      { id: 'palm',     label: 'Lincoln Center', end: new THREE.Vector3(-148, 8, 56), peak: 62, color: 0x38BDF8 },
+      { id: 'airport',  label: 'Midtown East', end: new THREE.Vector3(145, 10, -78), peak: 68, color: 0xF5B562 }
     ];
     this.arcPulses = [];
     const origin = new THREE.Vector3(0, this.podiumH + 38 * this.floorH, 0);
@@ -2853,7 +2853,7 @@ export class ParametricTowerEngine {
   }
 
   setSolarDateTime(month = 6, hour = 17.4) {
-    const lat = THREE.MathUtils.degToRad(25.2);
+    const lat = THREE.MathUtils.degToRad(40.77);
     const dayOfYear = Math.round((Math.max(1, Math.min(12, month)) - 0.5) * 30.4);
     const decl = THREE.MathUtils.degToRad(23.44 * Math.sin((2 * Math.PI * (dayOfYear - 81)) / 365));
     const ha = THREE.MathUtils.degToRad((hour - 12) * 15);

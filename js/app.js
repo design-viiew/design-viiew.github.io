@@ -1237,6 +1237,7 @@ import {
   const initial = state.mode === 'exterior' ? tower3D : interior3D;
   // Warm the exact first visible view, including its glass and shadow variants.
   if (embedded && interior3D) {
+    interior3D.fixedOutput = true;
     interior3D.gardenIntro = null;
     interior3D.entryDistance = 8;
   }

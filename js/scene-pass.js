@@ -24,7 +24,29 @@ class ScenePass extends Pass {
   render(renderer, output, input, dt) {
     const { msaaTarget, bloomPass, hdrPrePass } = this.engine;
     hdrPrePass.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
-    this.geometry.render(renderer, output, msaaTarget);
+    // A scissor limits fragments, but still submits the whole apartment.
+    // A matching off-axis projection culls meshes beyond the visible window.
+    // Restoring the viewport before bloom keeps its samples in full-frame UVs.
+    const {camera} = this.engine;
+    const box = msaaTarget.scissor;
+    const cropped = msaaTarget.scissorTest && !camera.view?.enabled &&
+      (box.z < msaaTarget.width || box.w < msaaTarget.height);
+    if (cropped) {
+      const aspect = camera.aspect;
+      msaaTarget.viewport.copy(box);
+      camera.setViewOffset(msaaTarget.width,msaaTarget.height,box.x,
+        msaaTarget.height-box.y-box.w,box.z,box.w);
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+      try {
+        this.geometry.render(renderer, output, msaaTarget);
+      } finally {
+        camera.clearViewOffset();
+        msaaTarget.viewport.set(0,0,msaaTarget.width,msaaTarget.height);
+      }
+    } else {
+      this.geometry.render(renderer, output, msaaTarget);
+    }
     if (bloomPass.enabled) bloomPass.render(renderer, output, msaaTarget, dt, false);
     hdrPrePass.render(renderer, output, msaaTarget, dt, false);
   }
@@ -65,7 +87,7 @@ export function savedQuality() {
 // Measure delivered frames, not clamped simulation time. Allow recovery
 // after navigation and shader compilation. Never resize every frame.
 export function balanceFrames(engine) {
-  if (engine.qualityMode === 'ultra' || document.hidden) return;
+  if (engine.fixedOutput || engine.qualityMode === 'ultra' || document.hidden) return;
   const now = performance.now();
   const sample = engine.budget ??= {start:now,last:now,frames:0,fast:0};
   if (now-sample.last>200) {

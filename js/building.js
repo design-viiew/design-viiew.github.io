@@ -273,11 +273,15 @@ function bindTravel(win, embedded) {
     if (!delta || ev.ctrlKey || stage.hidden || !engine || scrollY > 2 ||
         ev.target.closest?.('dialog,input,textarea,select,[role="dialog"],[aria-modal="true"]')) return;
     if (embedded && !flight) return;
+    // Native page scroll owns downward input until a crossing begins.
+    const horizontal = embedded && ev.type==='wheel' && Math.abs(ev.deltaX)>Math.abs(ev.deltaY);
+    const travel = -delta;
+    if (!flight && travel<0) return;
     if (inside()) {
       if (flight.room.dollhouseMode || flight.visit.state.corona8kOverlay || ev.shiftKey) return;
-      // Reserve upward scroll for exiting through the glass. A new gesture
+      // Down reverses the glass crossing. A new upward gesture
       // on the canvas advances a room, leaving HUD lists and pinch zoom alone.
-      if (delta > 0 || (embedded && ev.type==='wheel' && Math.abs(ev.deltaX)>Math.abs(ev.deltaY))) {
+      if (travel > 0 || horizontal) {
         if (!embedded || !ev.target.closest?.('#interior-3d-container')) return;
         ev.preventDefault();
         ev.stopImmediatePropagation();
@@ -288,22 +292,27 @@ function bindTravel(win, embedded) {
         }
         if (touch) touch.advanced = true;
         flight.nextRoomAt = now+720;
-        flight.visit.slideRoom(null,delta<0 ? -1 : 1);
+        flight.visit.slideRoom(null,horizontal && delta<0 ? -1 : 1);
         return;
       }
       history.replaceState(null,'',flight.url);
       returnOutside(1);
     }
-    if (!flight && delta < 0) return;
     if (ev.target.closest?.('nav') && !embedded) return;
     ev.preventDefault();
     ev.stopImmediatePropagation();
     const f = begin(floor);
-    f.target = clamp(f.target + delta/1250,0,1);
-    if (delta > 0 && f.target > .93) f.target = 1;
-    if (delta < 0 && f.target < .055) f.target = 0;
+    f.target = clamp(f.target + travel/1250,0,1);
+    if (travel > 0 && f.target > .93) f.target = 1;
+    if (travel < 0 && f.target < .055) f.target = 0;
   }
+  // A trackpad coasting back from the page must stop at the tower.
+  let returningUntil = 0;
   win.addEventListener('wheel', e => {
+    if (!embedded && !flight && e.deltaY<0 && (scrollY>2 || performance.now()<returningUntil)) {
+      returningUntil = performance.now()+120;
+      return;
+    }
     const horizontal = embedded && inside() && Math.abs(e.deltaX)>Math.abs(e.deltaY);
     move(e,horizontal ? e.deltaX : e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1));
   },{capture:true,passive:false});
@@ -312,7 +321,7 @@ function bindTravel(win, embedded) {
   win.addEventListener('touchcancel', () => {touch=null;}, {capture:true,passive:true});
   win.addEventListener('touchstart', e => {
     const p = e.touches[0];
-    touch = e.touches.length===1 ? {x:p.clientX,y:p.clientY} : null;
+    touch = e.touches.length===1 && (embedded || scrollY<=2) ? {x:p.clientX,y:p.clientY} : null;
   },{capture:true,passive:true});
   win.addEventListener('touchmove', e => {
     if (!touch || e.touches.length!==1) return;
@@ -323,7 +332,7 @@ function bindTravel(win, embedded) {
       touch.vertical = true;
     }
     if (touch.advanced) return;
-    if (embedded && inside() && dy>0 && dy<32) return;
+    if (embedded && inside() && dy<0 && dy>-32) return;
     touch.y = p.clientY;
     move(e,dy*1250/Math.max(360,innerHeight*.72));
   },{capture:true,passive:false});
@@ -763,7 +772,7 @@ try {
   };
   resumeTower = syncPlayback;
   bindTravel(window,false);
-  if (!finePointer) stage.querySelector('.scroll-floor-hint').textContent = 'Swipe up';
+  if (!finePointer) stage.querySelector('.scroll-floor-hint').textContent = 'Swipe down';
   get('floor-select').oninput = e => setActiveFloor(Number(e.target.value),false);
   const prefetch = () => {
     if (!visible || flyDownActive || navigator.connection?.saveData) return;

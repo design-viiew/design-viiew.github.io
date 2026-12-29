@@ -211,7 +211,7 @@ nav.open {border-radius:2px;background:var(--navy);box-shadow:none;border-color:
   .scroll-floor-hint {display:none}
   .floor-controls {padding:0}
 }
-#building.street-view #webgl, #building.street-view #webgl canvas {touch-action:none}
+html.dv-ready {overscroll-behavior-y:contain}
 @media (max-width:520px) {
   .building-foot .dv-pill-group[data-role="cam"] {grid-column:1/-1;justify-content:space-between;grid-row:2}
   .building-foot .dv-pill-group[data-role="cam"] button {flex:1;font-size:10px}
@@ -246,7 +246,8 @@ body.garden-intro #walk-readout,body.clean-hud #walk-readout {display:flex;gap:1
 
 html.dv-ready #home.live {height:100dvh;min-height:0}
 #building.approaching #webgl {pointer-events:none}
-#building #webgl, #building #webgl canvas, #building.approaching {touch-action:none}
+#building #webgl, #building #webgl canvas {touch-action:pan-y}
+#building.approaching, #building.approaching #webgl {touch-action:none}
 #floor-select {width:clamp(60px,7vw,115px);accent-color:#cb7855;cursor:pointer;margin:0 6px}
 #building #entry-note {overflow:hidden;border:1px solid #ffffff42;cursor:pointer;bottom:7%;font:500 13px Arial,sans-serif}
 #entry-note::before {content:'';position:absolute;inset:auto 0 0;height:3px;background:#edaa83;transform:scaleX(var(--travel,0));transform-origin:left}

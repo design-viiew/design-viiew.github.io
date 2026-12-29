@@ -30,55 +30,216 @@ const rooms = [
   ['bedroom', 'Master Suite'],
   ['cinema', 'Home Cinema']
 ];
-let current = Math.max(0, rooms.findIndex(([id]) => id === url.searchParams.get('view')));
-let roomsHydrated = false;
-const thumbs = rooms.map(([id, name], i) => {
-  const b = document.createElement('button');
-  b.title = name;
-  b.setAttribute('aria-label', name);
-  b.innerHTML = '<img decoding="async" alt="' + name + '" data-src="assets/' + id + '.webp">';
-  b.onclick = () => showRoom(i);
-  $('#thumbs').append(b);
-  return b;
+const suite = $('#rooms');
+const roomStage = $('.room-stage');
+const film = $('.room-film');
+const planMap = $('#room-map');
+const noMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const descriptions = [
+  'Take a seat by the fire or look out across the city.',
+  'Open the glass doors and step out into the evening.',
+  'Explore the oak cabinetry and open the built-in appliances.',
+  'See how the light falls across honed travertine.',
+  'Watch the skyline change from the corner windows.',
+  'Dim the lights and start a private screening.'
+];
+const lastRoom = rooms.length-1;
+const initialRoom = Math.max(0,rooms.findIndex(([id])=>id===url.searchParams.get('view')));
+let current = -1, hydrated = false, scrollFrame = 0, drag, snapTimer, pendingRoom;
+const numberRoom = n => String(n+1).padStart(2,'0');
+const bounded = n => Math.max(0,Math.min(lastRoom,n));
+const slides = rooms.map(([id], n) => {
+  const frame = n ? film.firstElementChild.cloneNode(true) : film.firstElementChild;
+  const img = frame.firstElementChild;
+  if (n) { img.removeAttribute('id'); film.append(frame); }
+  img.dataset.src = 'assets/'+id+'.webp';
+  img.draggable = false;
+  return frame;
 });
-
+const roomButtons = rooms.map(([id,name], n) => {
+  const thumb = document.createElement('button');
+  thumb.title = name;
+  thumb.setAttribute('aria-label',name);
+  thumb.innerHTML = '<img decoding="async" alt="" data-src="assets/'+id+'.webp">';
+  $('#thumbs').append(thumb);
+  const cell = document.createElement('button');
+  cell.className = 'map-'+id;
+  cell.innerHTML = '<small>'+numberRoom(n)+'</small>'+name;
+  $('.map-rooms').append(cell);
+  cell.onclick = () => {planMap.close(); showRoom(n);};
+  thumb.onclick = () => showRoom(n);
+  return [thumb,cell];
+});
 function hydrateRooms() {
-  if (roomsHydrated) return;
-  roomsHydrated = true;
-  thumbs.forEach((b) => {
-    const im = b.querySelector('img[data-src]');
-    if (im) { im.src = im.dataset.src; im.removeAttribute('data-src'); }
+  if (hydrated) return;
+  hydrated = true;
+  const first = slides[Math.max(0,current)].firstElementChild;
+  first.fetchPriority = 'high';
+  for (const img of [first,...all('#rooms img[data-src]')]) {
+    if (!img.dataset.src) continue;
+    img.src = img.dataset.src;
+    delete img.dataset.src;
+  }
+}
+let lastPosition, restingRoom = initialRoom;
+function renderRoom(position) {
+  if (lastPosition === position) return;
+  lastPosition = position;
+  const n = Math.round(position);
+  // Only the two adjacent photographs move. Images stay at source resolution.
+  slides.forEach((frame,i) => {
+    const offset = i-position;
+    const visible = Math.abs(offset)<1;
+    if (frame.hidden === visible) frame.hidden = !visible;
+    if (!visible) return;
+    frame.style.transform = 'translate3d('+offset*100+'%,0,0)';
+    frame.firstElementChild.style.transform = 'translate3d('+(-offset*15)+'%,0,0)';
   });
-  const scene = $('#scene');
-  if (scene && scene.dataset.src) {
-    scene.src = scene.dataset.src;
-    scene.removeAttribute('data-src');
-  }
-}
-
-function showRoom(index, forceHydrate = true) {
-  current = (index + rooms.length) % rooms.length;
-  const [id, name] = rooms[current];
-  const scene = $('#scene');
-  if (forceHydrate) {
-    hydrateRooms();
-    if (scene && !scene.src.endsWith('/' + id + '.webp')) {
-      scene.src = 'assets/' + id + '.webp';
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        scene.animate([{ opacity: 0.55, transform: 'scale(1.04)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 650, easing: 'ease-out' });
-      }
-    }
-  } else if (scene) {
-    scene.dataset.src = 'assets/' + id + '.webp';
-  }
-  if (scene) scene.alt = name;
+  $('#rooms .track i').style.transform = 'scaleX('+(position+1)/rooms.length+')';
+  if (n===current) return;
+  const direction = Math.sign(n-current);
+  current = n;
+  const [id,name] = rooms[n];
   $('#room').textContent = name;
-  $('#enter').href = 'tour.html#/room=' + id;
-  $('#counter').textContent = '0' + (current + 1);
-  $('.track i').style.width = (current + 1) * 100 / rooms.length + '%';
-  thumbs.forEach((b, i) => b.setAttribute('aria-pressed', i === current));
+  $('#room-detail').textContent = descriptions[n];
+  $('#enter').href = 'tour.html#/room='+id;
+  $('#enter').setAttribute('aria-label','Explore '+name+' in 3D');
+  $('#counter').textContent = numberRoom(n);
+  roomButtons.forEach((pair,i) => pair.forEach(button => button.setAttribute('aria-pressed',String(n===i))));
+  if (!noMotion.matches && hydrated) {
+    for (const el of [$('#room'),$('#room-detail')]) {
+      el.getAnimations().forEach(animation=>animation.cancel());
+      el.animate([{transform:'translateX('+direction*30+'px)'},{transform:'none'}],
+        {duration:460,easing:'cubic-bezier(.19,1,.22,1)'});
+    }
+  }
 }
-showRoom(current, false);
+function roomMetrics() {
+  const top = suite.getBoundingClientRect().top;
+  const travel = suite.offsetHeight-roomStage.offsetHeight;
+  return {top,step:travel/lastRoom};
+}
+function roomSeek(n,smooth=false) {
+  const {top,step} = roomMetrics();
+  const dest = bounded(n);
+  if (step<=0 || noMotion.matches) renderRoom(Math.round(dest));
+  window.scrollTo({top:scrollY+top+dest*step,behavior:smooth && !noMotion.matches ? 'smooth':'instant'});
+}
+function showRoom(index) {
+  hydrateRooms();
+  const n = (index+rooms.length)%rooms.length;
+  pendingRoom = n;
+  roomSeek(n,Math.abs(n-current)<=2);
+  if (noMotion.matches) pendingRoom = null;
+}
+function syncRoom() {
+  scrollFrame = 0;
+  if (drag || noMotion.matches) return;
+  const {top,step} = roomMetrics();
+  if (step<=0) return;
+  const raw = -top/step;
+  if (raw < -.01 || raw > lastRoom+.01) {
+    pendingRoom = null;
+    restingRoom = bounded(raw);
+    if (hydrated) renderRoom(restingRoom);
+    return;
+  }
+  hydrateRooms();
+  const pos = Math.abs(raw-Math.round(raw))*step < 1 ? bounded(Math.round(raw)) : bounded(raw);
+  if (Number.isInteger(pos)) restingRoom = pos;
+  if (pendingRoom!=null && Math.abs(pos-pendingRoom)<.01) pendingRoom=null;
+  renderRoom(pos);
+  clearTimeout(snapTimer);
+  if (!Number.isInteger(pos)) {
+    snapTimer = setTimeout(()=>{
+      if (drag || planMap.open) return;
+      const {top,step} = roomMetrics();
+      const now = -top/step;
+      if (now>0 && now<lastRoom && Math.abs(now-pos)<.01) {
+        pendingRoom=null;
+        const delta = now-restingRoom;
+        const target = Math.abs(delta)<.5 && Math.abs(delta)*step>=48
+          ? restingRoom+Math.sign(delta) : Math.round(now);
+        roomSeek(target,true);
+      }
+    },210);
+  }
+}
+function queueRoom() {
+  if (!scrollFrame) scrollFrame=requestAnimationFrame(syncRoom);
+}
+renderRoom(initialRoom);
+window.addEventListener('scroll',queueRoom,{passive:true});
+window.addEventListener('resize',queueRoom);
+noMotion.addEventListener('change',queueRoom);
+function restoreView() {
+  if (location.hash==='#rooms' && initialRoom) {hydrateRooms();roomSeek(initialRoom);}
+  else queueRoom();
+}
+if (url.searchParams.has('stills')) window.addEventListener('load',restoreView,{once:true});
+else window.addEventListener('dv:intro-dismiss',()=>requestAnimationFrame(restoreView),{once:true});
+$('#open-plan').onclick=()=>{planMap.showModal();roomButtons[current][1].focus();};
+$('.map-head button').onclick=()=>planMap.close();
+planMap.onclick=e=>{
+  const r=planMap.getBoundingClientRect();
+  if(e.target===planMap && (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom)) planMap.close();
+};
+$('#next').onclick=()=>showRoom((pendingRoom??current)+1);
+$('#prev').onclick=()=>showRoom((pendingRoom??current)-1);
+window.addEventListener('keydown',e=>{
+  if (e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]')||e.target.closest('input,select,textarea')) return;
+  if (Math.abs(roomStage.getBoundingClientRect().top)>2) return;
+  if (!['ArrowLeft','ArrowRight'].includes(e.key)) return;
+  e.preventDefault();
+  showRoom((pendingRoom??current)+(e.key==='ArrowRight'?1:-1));
+});
+roomStage.addEventListener('pointerdown',e=>{
+  if (!e.isPrimary || e.button!==0 || e.target.closest('button,a,header')) return;
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,base:current,dx:0};
+});
+roomStage.addEventListener('pointermove',e=>{
+  if (!drag || drag.id!==e.pointerId) return;
+  const dx=drag.x-e.clientX,dy=drag.y-e.clientY;
+  if (!drag.active) {
+    if (Math.max(Math.abs(dx),Math.abs(dy))<7) return;
+    if(Math.abs(dx)<=Math.abs(dy)) {drag=null;queueRoom();return;}
+    roomStage.setPointerCapture(e.pointerId);
+    drag.active=true;
+    hydrateRooms();
+    clearTimeout(snapTimer);
+  }
+  drag.dx=dx;
+  if(!noMotion.matches) renderRoom(bounded(drag.base+dx/roomStage.clientWidth));
+});
+function endDrag(e) {
+  if (!drag || drag.id!==e.pointerId) return;
+  const {active,base,dx}=drag;
+  drag=null;
+  if (!active) return queueRoom();
+  const dest=bounded(base+(Math.abs(dx)>Math.min(56,roomStage.clientWidth*.15)?Math.sign(dx):0));
+  if (!noMotion.matches) roomSeek(base+dx/roomStage.clientWidth);
+  requestAnimationFrame(()=>roomSeek(dest,true));
+}
+roomStage.addEventListener('pointerup',endDrag);
+roomStage.addEventListener('pointercancel',endDrag);
+roomStage.addEventListener('wheel',e=>{
+  if (noMotion.matches || e.ctrlKey || Math.abs(e.deltaX)<=Math.abs(e.deltaY)) return;
+  e.preventDefault();
+  scrollBy({top:e.deltaX*(e.deltaMode===1?16:1),behavior:'instant'});
+},{passive:false});
+
+for (const button of all('.inspect-finish')) {
+  button.onclick=()=>{
+    const zoom=button.getAttribute('aria-pressed')!=='true';
+    button.setAttribute('aria-pressed',zoom);
+    button.lastElementChild.textContent=zoom?'−':'+';
+  };
+  button.addEventListener('pointermove',e=>{
+    if(button.getAttribute('aria-pressed')!=='true')return;
+    const r=button.getBoundingClientRect();
+    button.style.setProperty('--focus',100*(e.clientX-r.left)/r.width+'% '+100*(e.clientY-r.top)/r.height+'%');
+  });
+}
 // Wait until the live tower has its final scroll height before observing the rooms.
 function observeMedia() {
   const gallery = all('img[data-src]').filter(img => !img.closest('#rooms'));
@@ -106,18 +267,6 @@ if (location.hash === '#rooms' || url.searchParams.has('stills')) hydrateRooms()
 if (document.documentElement.classList.contains('loading-tower')) {
   window.addEventListener('dv:intro-dismiss',observeMedia,{once:true});
 } else observeMedia();
-$('#next').onclick = () => showRoom(current + 1);
-$('#prev').onclick = () => showRoom(current - 1);
-
-let touch;
-$('.hero').addEventListener('touchstart', e => { touch = e.touches[0]; }, { passive: true });
-$('.hero').addEventListener('touchend', e => {
-  const end = e.changedTouches[0];
-  if (!touch) return;
-  const dx = end.clientX - touch.clientX;
-  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(end.clientY - touch.clientY) * 2) showRoom(current - Math.sign(dx));
-}, { passive: true });
-
 $('#share').onclick = async () => {
   const link = new URL(location.pathname, location.href);
   link.hash = 'rooms';

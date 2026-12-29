@@ -36,8 +36,8 @@ import {
   }
   if (embedded) {
     const backLabel = document.querySelector('#btn-back-exterior span');
-    document.getElementById('btn-back-exterior').title = 'Scroll down for the next room, up to exit. Hold Shift while scrolling to zoom.';
-    if (backLabel) backLabel.textContent = matchMedia('(pointer:coarse)').matches ? 'Swipe down to exit' : 'Scroll up to exit';
+    document.getElementById('btn-back-exterior').title = 'Scroll up for the next room, down to exit. Hold Shift while scrolling to zoom.';
+    if (backLabel) backLabel.textContent = matchMedia('(pointer:coarse)').matches ? 'Swipe up to exit' : 'Scroll down to exit';
     document.querySelector('.brand-mark').onclick = e => { e.preventDefault(); leaveResidence(); };
     document.addEventListener('click', e => {
       const quote = e.target.closest('.quote-pill,#dvp-go-quote');

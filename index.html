@@ -144,8 +144,8 @@ if (!new URLSearchParams(location.search).has('stills')) {
   </div>
 
   <!-- 2. WALKABLE INTERIORS DECK -->
-  <section class="hero" id="rooms" tabindex="-1">
-    <div class="backdrop"><img id="scene" data-src="assets/reception.webp" decoding="async" alt="Central Park Tower living room overlooking Manhattan"></div>
+  <section id="rooms" tabindex="-1" aria-label="Penthouse interiors">
+    <div class="hero room-stage">
     <header>
       <a class="logo" href="index.html#home"><svg><use href="#mark"/></svg>Design View</a>
       <nav id="nav">
@@ -164,45 +164,57 @@ if (!new URLSearchParams(location.search).has('stills')) {
         <button id="menu" aria-label="Menu" aria-controls="nav" aria-expanded="false">☰</button>
       </div>
     </header>
-    <div class="intro">
-      <div class="eyebrow line">The penthouse</div>
-      <h2 class="rooms-headline"><span>Inside</span><br><em>Central Park Tower.</em></h2>
-      <p>Choose a room to preview the finishes or step inside to explore at your own pace.</p>
-      <div class="actions">
-        <a class="pill light" id="enter" href="tour.html#/room=reception"><svg><use href="#cube"/></svg><span>Enter 3D tour</span></a>
-        <a class="price-link" href="#pricing"><span>View pricing</span><svg><use href="#arrow"/></svg></a>
-        <a class="price-link" href="https://designview-prompt-kit.pages.dev/request-license"><span>Prompt Studio</span><svg class="up"><use href="#arrow"/></svg></a>
+      <div class="room-film" aria-hidden="true">
+        <div class="room-frame"><img id="scene" data-src="assets/reception.webp" decoding="async" alt=""></div>
       </div>
-    </div>
-    <div class="deck">
-      <div class="controls">
-        <button class="circle" id="prev" aria-label="Previous space"><svg style="transform:rotate(180deg)"><use href="#arrow"/></svg></button>
-        <button class="circle" id="next" aria-label="Next space"><svg><use href="#arrow"/></svg></button>
-        <span id="counter">01</span><div class="track"><i></i></div>06
+      <div class="room-bar">
+        <a class="back-tower" href="#home"><svg><use href="#arrow"/></svg> Tower</a>
+        <span>Central Park Tower <i>/</i> Interiors</span>
+        <button type="button" id="open-plan" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24"><path d="M2 2h20v20H2zM2 8h20M13 8v7h9M7 8v7H2M13 19v3"/></svg> Floor plan
+        </button>
       </div>
-      <div class="strip">
-        <div class="caption"><span class="eyebrow">Central Park Tower Penthouse</span><strong id="room" aria-live="polite">Living Room</strong></div>
-        <div id="thumbs"></div>
-        <button class="circle" id="share" title="Share" aria-label="Share this view"><svg><use href="#send"/></svg></button>
+      <div class="room-copy">
+        <div class="room-index"><span id="counter">01</span> <div class="track"><i></i></div> 06</div>
+        <h2 id="room" aria-live="polite" aria-atomic="true">Living Room</h2>
+        <p id="room-detail">A quiet seat above the city.</p>
+        <a class="pill light" id="enter" href="tour.html#/room=reception"><svg><use href="#cube"/></svg> Explore in 3D</a>
       </div>
+      <div class="room-rail">
+        <div class="room-arrows">
+          <button class="circle" id="prev" aria-label="Previous space"><svg style="transform:rotate(180deg)"><use href="#arrow"/></svg></button>
+          <button class="circle" id="next" aria-label="Next space"><svg><use href="#arrow"/></svg></button>
+          <button class="circle" id="share" title="Share" aria-label="Share this view"><svg><use href="#send"/></svg></button>
+        </div>
+        <div id="thumbs" role="group" aria-label="Choose a room"></div>
+        <a class="room-skip" href="#materials">Materials <span>↓</span></a>
+      </div>
+      <span class="room-guide">Scroll or swipe to explore</span>
     </div>
   </section>
+  <dialog id="room-map" aria-labelledby="room-map-title">
+    <div class="map-head"><span class="eyebrow">Central Park Tower</span><button aria-label="Close floor plan" type="button">×</button></div>
+    <h2 id="room-map-title">The penthouse</h2>
+    <p>Choose a room to preview it. Layout shown for orientation.</p>
+    <div class="map-rooms"></div>
+  </dialog>
 
   <!-- 3. WHY DESIGN VIEW — ARCHITECTURAL IMPACT -->
   <section class="wrap surface-study" id="materials" aria-labelledby="finish-title">
     <p class="finish-caption">Central Park Tower &nbsp; / &nbsp; Material studies</p>
     <h2 id="finish-title">Travertine <i>×</i> Oak</h2>
+    <p class="material-guide">Select a finish to inspect its grain and texture.</p>
     <div class="finish-pair">
-      <figure><img crossorigin="anonymous" src="assets/corona-travertine.webp" alt="Close view of the pores and mineral veins in travertine" loading="lazy"><figcaption>01 &nbsp; Honed travertine</figcaption></figure>
-      <figure><img crossorigin="anonymous" src="assets/corona-oak-plank.webp" alt="Close view of oak grain" loading="lazy"><figcaption>02 &nbsp; Oak planks</figcaption></figure>
+      <figure><button type="button" class="inspect-finish" aria-pressed="false"><img crossorigin="anonymous" src="assets/corona-travertine.webp" alt="Close view of the pores and mineral veins in travertine" loading="lazy"><span aria-hidden="true">+</span></button><figcaption>01 &nbsp; Honed travertine</figcaption></figure>
+      <figure><button type="button" class="inspect-finish" aria-pressed="false"><img crossorigin="anonymous" src="assets/corona-oak-plank.webp" alt="Close view of oak grain" loading="lazy"><span aria-hidden="true">+</span></button><figcaption>02 &nbsp; Oak planks</figcaption></figure>
     </div>
   </section>
 
   <section class="dv-band" id="why">
     <div class="wrap">
       <div class="eyebrow line">Why Design View</div>
-      <h2>One tower, six spaces.</h2>
-      <p>Choose a floor to open the same furnished show apartment at a different height. Walk between rooms, compare finishes and see how the view changes.</p>
+      <h2>One residence, forty views.</h2>
+      <p>Choose a floor to see the same apartment at a different height. Open the terrace doors, change the lighting or try the kitchen appliances.</p>
       <div class="dv-stats">
         <div class="dv-stat"><b data-count="40">40</b><span>interactive tower floors with live lighting</span></div>
         <div class="dv-stat"><b data-count="6">6</b><span>connected walkable spaces with live appliances</span></div>
@@ -217,7 +229,7 @@ if (!new URLSearchParams(location.search).has('stills')) {
     <div class="dv-ba-head">
       <div>
         <div class="eyebrow line">Architectural study</div>
-        <h2>See what colour reveals.</h2>
+        <h2>From silhouette to bronze.</h2>
       </div>
       <p>Drag the divider to compare the tower’s silhouette in a blue study with the bronze and glass finishes in the full-colour render.</p>
     </div>
@@ -236,8 +248,8 @@ if (!new URLSearchParams(location.search).has('stills')) {
   <!-- 5. CURATED INTERACTIVE SPACES GALLERY (FILTERABLE) -->
   <section class="wrap" id="gallery">
     <div class="eyebrow line">The collection</div>
-    <h2>The tower and its rooms.</h2>
-    <p>Choose a view to start your tour there.</p>
+    <h2>Space index.</h2>
+    <p>Jump straight into a 3D space.</p>
     <div class="dv-chips" id="gallery-chips" role="group" aria-label="Filter spaces">
       <button type="button" aria-pressed="true" data-cat="all">All</button>
       <button type="button" aria-pressed="false" data-cat="exterior">Exterior</button>
@@ -317,12 +329,12 @@ if (!new URLSearchParams(location.search).has('stills')) {
       <div class="dv-ps-head">
         <div>
           <div class="eyebrow line">Prompt Studio</div>
-          <h2>One building brief. Every video prompt ready.</h2>
+          <h2>From brief to shot list.</h2>
         </div>
-        <p>Describe your architecture once to generate a complete code/3D prompt, shot-by-shot video generator clips, and publish-ready post copy. The studio prepares structured prompt files; final video rendering or generation is a separate step.</p>
+        <p>Turn your project brief into camera directions, clip prompts and captions. Render the film in your preferred video tool.</p>
       </div>
       <div class="dv-ps-grid">
-        <div class="dv-ps-input dv-r">
+        <div class="dv-ps-input">
           <div class="dv-ps-thumb">
             <img data-src="assets/tower-masterpiece.webp" decoding="async" alt="Architectural concept render of a sculpted residential tower at dusk">
             <span class="dv-ps-caption">Concept render · Example project brief</span>
@@ -337,7 +349,7 @@ if (!new URLSearchParams(location.search).has('stills')) {
             </dl>
           </div>
         </div>
-        <div class="dv-ps-output dv-r">
+        <div class="dv-ps-output">
           <div class="dv-ps-tabs" role="tablist" aria-label="Prompt Studio output preview">
             <button type="button" role="tab" aria-selected="true" data-ps-tab="full">Full prompt</button>
             <button type="button" role="tab" aria-selected="false" data-ps-tab="clips">Clip prompts</button>
@@ -385,7 +397,7 @@ SHOT 4 (14.9–22.5s) · CONCRETE TO HOME: Expanding depth-aware finishing wave 
   <!-- 7. COMPARISON MATRIX -->
   <section class="wrap" id="compare">
     <div class="eyebrow line">The difference</div>
-    <h2>More than renders and video.</h2>
+    <h2>Compare viewing options.</h2>
     <div class="dv-compare">
       <table>
         <thead>
@@ -457,7 +469,7 @@ SHOT 4 (14.9–22.5s) · CONCRETE TO HOME: Expanding depth-aware finishing wave 
   <!-- 10. MONUMENTAL CLOSING CTA -->
   <section class="dv-band dv-cta" id="start">
     <div class="eyebrow line" style="justify-content:center">Start today</div>
-    <h2>Let your buyers walk into your project.</h2>
+    <h2>Bring your plans to life.</h2>
     <p>Send your plans and we will confirm scope, fee and timing before anything begins.</p>
     <a class="pill light" href="#pricing"><span>Build my tour</span><svg class="up"><use href="#arrow"/></svg></a>
   </section>

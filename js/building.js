@@ -254,6 +254,7 @@ function advance(dt,now) {
     f.restoring = false;
     document.querySelectorAll('main,footer').forEach(el => el.inert = true);
     residence.inert = false;
+    f.nextRoomAt = performance.now()+750;
     root.classList.add('in-residence');
     residence.contentWindow.focus();
     resumeTower();
@@ -273,7 +274,23 @@ function bindTravel(win, embedded) {
         ev.target.closest?.('dialog,input,textarea,select,[role="dialog"],[aria-modal="true"]')) return;
     if (embedded && !flight) return;
     if (inside()) {
-      if (delta > 0) return;
+      if (flight.room.dollhouseMode || flight.visit.state.corona8kOverlay || ev.shiftKey) return;
+      // Reserve upward scroll for exiting through the glass. A new gesture
+      // on the canvas advances a room, leaving HUD lists and pinch zoom alone.
+      if (delta > 0 || (embedded && ev.type==='wheel' && Math.abs(ev.deltaX)>Math.abs(ev.deltaY))) {
+        if (!embedded || !ev.target.closest?.('#interior-3d-container')) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        const now = performance.now();
+        if (now < flight.nextRoomAt || touch?.advanced) {
+          flight.nextRoomAt = Math.max(flight.nextRoomAt,now+150);
+          return;
+        }
+        if (touch) touch.advanced = true;
+        flight.nextRoomAt = now+720;
+        flight.visit.slideRoom(null,delta<0 ? -1 : 1);
+        return;
+      }
       history.replaceState(null,'',flight.url);
       returnOutside(1);
     }
@@ -286,8 +303,13 @@ function bindTravel(win, embedded) {
     if (delta > 0 && f.target > .93) f.target = 1;
     if (delta < 0 && f.target < .055) f.target = 0;
   }
-  win.addEventListener('wheel', e => move(e,e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1)),{capture:true,passive:false});
+  win.addEventListener('wheel', e => {
+    const horizontal = embedded && inside() && Math.abs(e.deltaX)>Math.abs(e.deltaY);
+    move(e,horizontal ? e.deltaX : e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1));
+  },{capture:true,passive:false});
   let touch;
+  win.addEventListener('touchend', () => {touch=null;}, {capture:true,passive:true});
+  win.addEventListener('touchcancel', () => {touch=null;}, {capture:true,passive:true});
   win.addEventListener('touchstart', e => {
     const p = e.touches[0];
     touch = e.touches.length===1 ? {x:p.clientX,y:p.clientY} : null;
@@ -300,6 +322,8 @@ function bindTravel(win, embedded) {
       if (Math.abs(touch.x-p.clientX)>Math.abs(dy)) { touch=null; return; }
       touch.vertical = true;
     }
+    if (touch.advanced) return;
+    if (embedded && inside() && dy>0 && dy<32) return;
     touch.y = p.clientY;
     move(e,dy*1250/Math.max(360,innerHeight*.72));
   },{capture:true,passive:false});
@@ -566,7 +590,7 @@ function fallback() {
   visible = false;
   cancelAnimationFrame(frame);
   window.removeEventListener('scroll', scrollTower);
-  if (stage.querySelector('header')) get('rooms').prepend(stage.querySelector('header'));
+  if (stage.querySelector('header')) document.querySelector('.room-stage').prepend(stage.querySelector('header'));
   document.documentElement.classList.remove('loading-tower');
   window.dispatchEvent(new Event('dv:intro-dismiss'));
   stage.hidden = true;

@@ -36,6 +36,7 @@ import {
   }
   if (embedded) {
     const backLabel = document.querySelector('#btn-back-exterior span');
+    document.getElementById('btn-back-exterior').title = 'Scroll down for the next room, up to exit. Hold Shift while scrolling to zoom.';
     if (backLabel) backLabel.textContent = matchMedia('(pointer:coarse)').matches ? 'Swipe down to exit' : 'Scroll up to exit';
     document.querySelector('.brand-mark').onclick = e => { e.preventDefault(); leaveResidence(); };
     document.addEventListener('click', e => {
@@ -1073,16 +1074,57 @@ import {
   document.getElementById('btn-jump-spa')?.addEventListener('click', () => diveIntoFloor(28, 'kitchen'));
   document.getElementById('btn-back-exterior')?.addEventListener('click', () => embedded ? leaveResidence() : enterExterior(true));
 
+  // Only the live canvas travels. Keep the floor, tools and navigation still.
+  const sequence = Array.from(document.querySelectorAll('.room-tab'), btn=>btn.dataset.scene);
+  let roomTransition;
+  if (!embedded) {
+    let nextGesture = 0;
+    interior3DContainer.setAttribute('aria-description','Scroll to change rooms. Hold Shift while scrolling to zoom.');
+    interior3DContainer.addEventListener('wheel', e => {
+      if (e.ctrlKey || e.shiftKey || state.mode!=='interior' || interior3D?.dollhouseMode || state.corona8kOverlay) return;
+      const delta = Math.abs(e.deltaX)>Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (!delta) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const now = performance.now();
+      if (now >= nextGesture) {
+        nextGesture = now+720;
+        slideRoom(null,Math.sign(delta));
+      } else nextGesture = Math.max(nextGesture,now+150);
+    }, {capture:true,passive:false});
+  }
+  function slideRoom(id, direction) {
+    const index = sequence.indexOf(state.room);
+    const target = id || sequence[(index+direction+sequence.length)%sequence.length];
+    if (!target) return;
+    const change = () => {
+      ensure3DWalk();
+      enterWalkableInterior(target, state.activeFloor, !embedded);
+    };
+    roomTransition?.skipTransition();
+    if (target===state.room || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      change();
+      return;
+    }
+    const root = document.documentElement;
+    root.classList.add('room-travel');
+    root.classList.toggle('room-reverse', (direction || sequence.indexOf(target)-index)<0);
+    const slide = roomTransition = document.startViewTransition(change);
+    slide.finished.finally(()=>{
+      if (slide!==roomTransition) return;
+      roomTransition = null;
+      root.classList.remove('room-travel','room-reverse');
+    });
+  }
+
   document.querySelectorAll('.room-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
-      ensure3DWalk();
-      enterWalkableInterior(btn.dataset.scene, state.activeFloor, true);
+      slideRoom(btn.dataset.scene);
     });
   });
   document.querySelectorAll('.radar-room').forEach((r) => {
     r.addEventListener('click', () => {
-      ensure3DWalk();
-      enterWalkableInterior(r.dataset.rscene, state.activeFloor, true);
+      slideRoom(r.dataset.rscene);
     });
   });
 
@@ -1218,6 +1260,7 @@ import {
     getInterior3D,
     enterExterior,
     enterWalkableInterior,
+    slideRoom,
     diveIntoFloor,
     state,
     setTimeOfDay,

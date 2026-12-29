@@ -1629,7 +1629,7 @@ export function buildWorldPlus(engine, options = {}) {
 
   const origUpdate = engine.update.bind(engine);
   engine.update = (dt, el, f) => {
-    if (engine.active) {
+    if (engine.active && !engine.facadeOnly) {
       shared.uTime.value = el;
       const d = Math.min(0.05, dt || 0.016);
       for (let i = 0; i < updaters.length; i++) updaters[i](d, el);

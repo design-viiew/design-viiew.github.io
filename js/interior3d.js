@@ -893,11 +893,10 @@ export class WalkablePenthouseEngine {
   }
 
   _buildExteriorCoronaPanorama() {
-    // CRITICAL RENDER-ORDER FIX: Sky dome renders FIRST (-2), 8K Manhattan Sunset Panorama renders OVER it (-1)
-    // so Empire State Building, the emerald golf lake & golden horizon shine crisply through EVERY panoramic window!
+    // Draw background after opaque walls to reuse their depth, before transparency.
     this.upperSkyMat = new THREE.MeshBasicMaterial({ color: 0x627494, side: THREE.BackSide, depthWrite: false });
     const dome = new THREE.Mesh(new THREE.SphereGeometry(94, 24, 16), this.upperSkyMat);
-    dome.renderOrder = -2;
+    dome.renderOrder = 90;
     this.scene.add(dome);
 
     const loader = new THREE.TextureLoader();
@@ -928,7 +927,7 @@ export class WalkablePenthouseEngine {
     fullCyclo.position.set(0, 5.8, 0);
     // Align Empire State Building & golden sunset lake directly outside the -Z panoramic Reception / Terrace glazing!
     fullCyclo.rotation.y = Math.PI * 0.5;
-    fullCyclo.renderOrder = -1;
+    fullCyclo.renderOrder = 91;
     this.scene.add(fullCyclo);
 
     this.setViewFloor = floor => {
@@ -2064,6 +2063,11 @@ export class WalkablePenthouseEngine {
     oledBar.position.set(0, 2.12, 0.28);
     fridgeBox.add(oledBar);
 
+    // Glass bottles request a full transmission render even when both steel
+    // doors occlude them. Keep the original materials and draw on first motion.
+    this.fridgeContents = new THREE.Group();
+    this.fridgeContents.visible = false;
+    fridgeBox.add(this.fridgeContents);
     const bottleEmeraldMat = new THREE.MeshPhysicalMaterial({ color: 0x15803D, roughness: 0.08, transmission: 0.5, transparent: true, opacity: 0.88 });
     const lemonMat = new THREE.MeshStandardMaterial({ color: 0xFACC15, roughness: 0.45 });
     const carafeMat = new THREE.MeshPhysicalMaterial({ color: 0xFFFBEB, roughness: 0.12, transparent: true, opacity: 0.85 });
@@ -2071,24 +2075,24 @@ export class WalkablePenthouseEngine {
     [0.92, 1.32, 1.72].forEach((sy, sIdx) => {
       const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.02, 0.52), this.mats.clearGlass);
       shelf.position.set(0, sy, 0.02);
-      fridgeBox.add(shelf);
+      this.fridgeContents.add(shelf);
 
       if (sIdx === 2) {
         // 4 Sparkling Green Glass Water Bottles
         for (let b = -1.5; b <= 1.5; b += 1) {
           const bot = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.042, 0.26, 12), bottleEmeraldMat);
           bot.position.set(b * 0.16, sy + 0.14, 0.04);
-          fridgeBox.add(bot);
+          this.fridgeContents.add(bot);
         }
       } else if (sIdx === 1) {
         // Milk/Juice Carafes + Citrus Bowl
         const carafe = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, 0.25, 14), carafeMat);
         carafe.position.set(-0.24, sy + 0.135, 0.02);
-        fridgeBox.add(carafe);
+        this.fridgeContents.add(carafe);
         for (let l = 0; l < 4; l++) {
           const lem = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 10), lemonMat);
           lem.position.set(0.18 + (l % 2) * 0.09, sy + 0.05, (l < 2 ? -0.04 : 0.05));
-          fridgeBox.add(lem);
+          this.fridgeContents.add(lem);
         }
       } else {
         // Lower Crisper Bins
@@ -2096,7 +2100,7 @@ export class WalkablePenthouseEngine {
         binL.position.set(-0.26, sy + 0.10, 0.02);
         const binR = binL.clone();
         binR.position.x = 0.26;
-        fridgeBox.add(binL, binR);
+        this.fridgeContents.add(binL, binR);
       }
     });
 
@@ -3973,50 +3977,16 @@ export class WalkablePenthouseEngine {
       this.camera.rotation.x = this.pitch;
     }
 
-    if (this._hoverDirty && !this.dollhouseMode) {
-      this._hoverDirty = false;
-      this._updateHoverRaycast();
-    }
-
-    // 2. Check Closest Walk-By Proximity Interactable (zero GC allocations per frame!)
-    let bestNear = null;
-    let bestDist = 2.45;
-    const lookDir = this._tmpLookDir.set(0, 0, -1).applyQuaternion(this.camera.quaternion).setY(0).normalize();
-    for (let i = 0; i < this.interactables.length; i++) {
-      const it = this.interactables[i];
-      if (this.seated && it.id !== 'living-tv' && it.id !== 'reception_fireplace') continue;
-      const d = Math.hypot(it.pos.x - this.pos.x, it.pos.z - this.pos.z);
-      if (d < bestDist) {
-        const toObj = this._tmpToObj.set(it.pos.x - this.pos.x, 0, it.pos.z - this.pos.z).normalize();
-        if (lookDir.dot(toObj) > 0.32) {
-          bestDist = d;
-          bestNear = it;
-        }
-      }
-    }
-    this.nearbyInteractable = bestNear;
-
-    if (this.callbacks.onPromptUpdate) {
-      const activePrompt = this.hoveredInteractable || this.nearbyInteractable;
-      const roomKey = this.getCurrentRoomKey();
-      const radar = this.getRadarCoords();
-      const pTitle = activePrompt ? activePrompt.title : '';
-      const pAction = activePrompt ? activePrompt.getActionText() : '';
-      const sig = `${roomKey}|${pTitle}|${pAction}`;
-      const rSig = `${radar.jump}|${radar.metres.toFixed(1)}|${Math.round(radar.rx)}|${Math.round(radar.ry)}|${Math.round(radar.rotDeg)}`;
-      if (sig !== this._lastPromptSig || rSig !== this._lastRadarSig) {
-        this._lastPromptSig = sig;
-        this._lastRadarSig = rSig;
-        this.routeBreak = false;
-        this.callbacks.onPromptUpdate(activePrompt ? { title: pTitle, action: pAction } : null, roomKey, radar);
-      }
-    }
+    // The host owns input during the crossing. Avoid layout reads and raycasts
+    // for the hidden room HUD until the user is back in walk mode.
+    if (this.entryDistance == null) this._syncWalkControls();
 
     // 3. Animate Articulated 3D Doors, Fridge, Ovens, Cabinets, Drawers, Curtains & Water!
     const mechDamp = 1 - Math.exp(-dt * 7.5);
 
     // Sub-Zero French-Door Fridge Hinges (Swing OUTWARD toward -Z into the kitchen!)
     this.fridgeAnim += ((this.fridgeOpen ? 1 : 0) - this.fridgeAnim) * mechDamp;
+    this.fridgeContents.visible = this.fridgeOpen || this.fridgeAnim > .001;
     this.fridgePivotL.rotation.y = this.fridgeAnim * 1.46;
     this.fridgePivotR.rotation.y = -this.fridgeAnim * 1.46;
     this.fridgeLight.intensity = this.fridgeAnim * 0.62;
@@ -4256,6 +4226,46 @@ export class WalkablePenthouseEngine {
     if (this.vfbPass) this.vfbPass.uniforms.uTime.value = elapsed;
     this.composer.render();
     if (this.entryDistance == null) balanceFrames(this);
+  }
+  _syncWalkControls() {
+    if (this._hoverDirty && !this.dollhouseMode) {
+      this._hoverDirty = false;
+      this._updateHoverRaycast();
+    }
+
+    // 2. Check Closest Walk-By Proximity Interactable (zero GC allocations per frame!)
+    let bestNear = null;
+    let bestDist = 2.45;
+    const lookDir = this._tmpLookDir.set(0, 0, -1).applyQuaternion(this.camera.quaternion).setY(0).normalize();
+    for (let i = 0; i < this.interactables.length; i++) {
+      const it = this.interactables[i];
+      if (this.seated && it.id !== 'living-tv' && it.id !== 'reception_fireplace') continue;
+      const d = Math.hypot(it.pos.x - this.pos.x, it.pos.z - this.pos.z);
+      if (d < bestDist) {
+        const toObj = this._tmpToObj.set(it.pos.x - this.pos.x, 0, it.pos.z - this.pos.z).normalize();
+        if (lookDir.dot(toObj) > 0.32) {
+          bestDist = d;
+          bestNear = it;
+        }
+      }
+    }
+    this.nearbyInteractable = bestNear;
+
+    if (this.callbacks.onPromptUpdate) {
+      const activePrompt = this.hoveredInteractable || this.nearbyInteractable;
+      const roomKey = this.getCurrentRoomKey();
+      const radar = this.getRadarCoords();
+      const pTitle = activePrompt ? activePrompt.title : '';
+      const pAction = activePrompt ? activePrompt.getActionText() : '';
+      const sig = `${roomKey}|${pTitle}|${pAction}`;
+      const rSig = `${radar.jump}|${radar.metres.toFixed(1)}|${Math.round(radar.rx)}|${Math.round(radar.ry)}|${Math.round(radar.rotDeg)}`;
+      if (sig !== this._lastPromptSig || rSig !== this._lastRadarSig) {
+        this._lastPromptSig = sig;
+        this._lastRadarSig = rSig;
+        this.routeBreak = false;
+        this.callbacks.onPromptUpdate(activePrompt ? { title: pTitle, action: pAction } : null, roomKey, radar);
+      }
+    }
   }
 }
 

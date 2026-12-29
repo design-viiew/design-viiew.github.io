@@ -132,7 +132,7 @@ function openRoom(f) {
   win.document.body.classList.add('garden-intro');
   // Both cameras are stepped by the parent's animation clock until release.
   win.document.body.classList.add('crossing-pane');
-  f.room.entryDistance = 0;
+  f.room.entryDistance = null;
 }
 function returnOutside(target = 0) {
   if (!flight) return;
@@ -141,6 +141,7 @@ function returnOutside(target = 0) {
   root.classList.remove('in-residence');
   residence.inert = true;
   document.querySelectorAll('main,footer').forEach(el => el.inert = false);
+  flight.nextFrame = undefined;
   flight.visit.pauseVisit(true);
   residence.contentDocument.body.classList.add('garden-intro','crossing-pane');
   const i = flight.room;
@@ -176,8 +177,31 @@ function projectPane(f, distance, dt, now) {
     target.scissor.set(x,y,Math.min(w,Math.ceil(w*(1-right/100))+96)-x,
       Math.min(h,Math.ceil(h*(1-top/100))+96)-y);
   }
-  room.update(dt,now/1000);
-  target.scissorTest = false;
+  // Restrict the colour passes and output to visible samples. Keep the larger
+  // geometry guard band intact for light scattered across the edge of the pane.
+  const renderer = room.renderer;
+  const {renderTarget1,renderTarget2} = room.composer;
+  if (!f.covered) {
+    const x = Math.max(0,Math.floor(w*left)-3);
+    const y = Math.max(0,Math.floor(h*bottom)-3);
+    const width = Math.ceil(w*(100-right))-x+3;
+    const height = Math.ceil(h*(100-top))-y+3;
+    renderer.setScissor(x,y,width,height);
+    renderer.setScissorTest(true);
+    for (const rt of [renderTarget1,renderTarget2]) {
+      rt.scissor.copy(target.scissor);
+      rt.scissorTest = true;
+    }
+  }
+  try {
+    room.update(dt,now/1000);
+  } finally {
+    target.scissorTest = false;
+    if (!f.covered) {
+      renderTarget1.scissorTest = renderTarget2.scissorTest = false;
+      renderer.setScissorTest(false);
+    }
+  }
 }
 function advance(dt,now) {
   const f = flight;
@@ -209,15 +233,17 @@ function advance(dt,now) {
   camera.updateProjectionMatrix();
   note.style.setProperty('--travel', t);
   f.covered = false;
+  // Set up the room UI and the floor before both scenes need GPU time.
+  // Keep the paused room ready when the visitor reverses at the threshold.
+  if (f.visit && !f.room && t >= .25) openRoom(f);
   if (t >= .44) {
-    if (!f.room) openRoom(f);
     projectPane(f,distance,dt,now);
-  } else if (f.room) {
+  } else if (f.room && f.room.entryDistance != null) {
     residence.style.clip = '';
     f.room.entryDistance = f.room.entryFrom = null;
     f.room.camera.near = .12;
     f.room.camera.updateProjectionMatrix();
-    f.room = f.from = null;
+    f.from = null;
   }
   if (t === 1) {
     f.room.entryDistance = f.room.entryFrom = null;
@@ -483,7 +509,9 @@ function draw(now) {
       frame = requestAnimationFrame(draw);
       return;
     }
-    flight.nextFrame = Math.max(now - period, (flight.nextFrame || now) + period);
+    // Keep the phase anchored to the display clock across occasional late
+    // refreshes. Never step the camera twice for one presented frame.
+    flight.nextFrame = Math.max(now - 2*period, (flight.nextFrame ?? now) + period);
   }
   if (flyDownActive && !reduced) {
     flyFrameCount++;
@@ -568,6 +596,7 @@ try {
     }
   });
   window.DV_TOWER = engine;
+  engine.fixedOutput = true;
   engine.orbitSpeed = 0;
   engine.setTimeOfDay(0.72);
   align();
